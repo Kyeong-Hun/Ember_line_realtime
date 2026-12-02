@@ -16,6 +16,8 @@ const FINISHED_TTL = 3 * 60_000;
 const MAX_ROOMS = 80;
 const MAX_PAYLOAD = 4096;
 const MAX_BACKLOG = 64 * 1024;
+const MAX_UNACKED_FRAMES = 8;
+const INPUT_TIMEOUT = 1000;
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const publicOrigin = process.env.EMBERLINE_PUBLIC_ORIGIN;
 const rooms = new Map();
@@ -72,8 +74,13 @@ function send(socket,value) {
 
 function broadcast(room,now) {
   for (const player of room.players) {
-    if (player.socket?.readyState===WebSocket.OPEN && player.socket.bufferedAmount<=MAX_BACKLOG)
-      send(player.socket,{type:"state", ...stateFor(player,now)});
+    const socket=player.socket;
+    if (socket?.readyState!==WebSocket.OPEN || socket.bufferedAmount>MAX_BACKLOG) continue;
+    const flow=socket.frameFlow;
+    if (flow && room.status==="live" && flow.sent-flow.ack>=MAX_UNACKED_FRAMES) continue;
+    const state={type:"state",...stateFor(player,now)};
+    if (flow) state.frameId=++flow.sent;
+    send(socket,state);
   }
 }
 
@@ -125,6 +132,10 @@ const loop = setInterval(()=>{
     if (!present.every(Boolean)) {
       finish(room,present[0]===present[1]?null:present[0]?0:1,"disconnect");
       continue;
+    }
+    for (const player of room.players) {
+      const {x,y,hold}=player.input;
+      if (now-player.seen>INPUT_TIMEOUT && (x || y || hold || player.actions.length)) stopInput(player);
     }
     tickMatch(room.match,room.players,now,steps*STEP/1000);
     if (room.match.phase==="ended") {
@@ -255,6 +266,7 @@ sockets.on("connection",socket=>{
       seat.socket?.close(4001,"Replaced");
       player=seat;
       player.socket=socket;
+      if (data.frameFlow===true) socket.frameFlow={sent:0,ack:0};
       player.seen=now;
       stopInput(player);
       send(socket,{type:"state",...stateFor(player,now)});
@@ -266,6 +278,10 @@ sockets.on("connection",socket=>{
       return;
     }
     if (data?.type==="input") {
+      const flow=socket.frameFlow;
+      if (flow && Number.isSafeInteger(data.frameAck) && data.frameAck>flow.ack && data.frameAck<=flow.sent) {
+        flow.ack=data.frameAck;
+      }
       player.seen=now;
       const playing=player.room.status==="live" && now>=player.room.startsAt;
       acceptInput(player,playing?data:{seq:data.seq});

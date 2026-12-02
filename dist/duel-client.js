@@ -4,11 +4,12 @@ const OnlineDuel=(()=>{
   const realtime=document.documentElement.dataset.pvpTransport==="websocket";
   const storageKey=realtime?"emberline.realtime":"emberline.duel";
   const dialog=$("duel-dialog"), loader=$("match-loader");
+  const pingInterval=750, pingTimeout=3500, connectionTimeout=4500;
   const queue=[];
   let session=restore(), running=false, busy=false, timer, generation=0;
   let pending=null, sequence=0, misses=0, loadingArena=false;
-  let latest=null, firstTick=0, lastNetwork=0;
-  let socket=null, socketReady=false, pushTimer, pingTimer, lastPacket=0;
+  let latest=null, firstTick=0, lastNetwork=null;
+  let socket=null, socketReady=false, pushTimer, pingTimer, frameAck=0, hiddenAt=null;
   $("duel-find").hidden=!realtime;
 
   function restore() {
@@ -145,12 +146,29 @@ const OnlineDuel=(()=>{
     if (!socketReady || socket?.readyState!==WebSocket.OPEN || socket.bufferedAmount>8192) return;
     const playing=state?.phase==="playing" && !document.hidden;
     socket.send(JSON.stringify({type:"input",seq:++sequence,input:currentInput(),
-      actions:playing?queue.splice(0,8):[]}));
+      frameAck,actions:playing?queue.splice(0,8):[]}));
     if (!playing && state?.phase!=="paused") queue.length=0;
     if (state?.phase==="paused" && queue[0]?.kind==="stop") {
       queue.shift();
       socket.send(JSON.stringify({type:"input",seq:++sequence,input:{},actions:[{kind:"stop"}]}));
     }
+  }
+  function reconnect(link,id) {
+    if (link!==socket || id!==generation) return;
+    socket=null;
+    socketReady=false;
+    lastNetwork=null;
+    clearInterval(pushTimer);
+    clearInterval(pingTimer);
+    link.close();
+    if (state?.network) {
+      clearInput();
+      $("network-status").textContent="재연결 중";
+    } else if (!loader.hidden) $("loading-message").textContent="대전 서버에 다시 연결하는 중";
+    else message("대전 서버에 다시 연결하는 중");
+    queue.length=0;
+    clearTimeout(timer);
+    timer=setTimeout(()=>connect(id),Math.min(1800,350*++misses));
   }
   function connect(id) {
     if (!realtime) {sync(id);return;}
@@ -158,12 +176,12 @@ const OnlineDuel=(()=>{
     const scheme=location.protocol==="https:"?"wss:":"ws:";
     const link=new WebSocket(scheme+"//"+location.host+"/realtime");
     socket=link;
-    const started=performance.now();
+    let lastPacket=performance.now(), lastFrame=lastPacket, sentPingAt=null, nextPing=0;
     socketReady=false;
-    lastPacket=started;
+    frameAck=0;
     link.addEventListener("open",()=>{
       if (link!==socket || id!==generation) {link.close();return;}
-      link.send(JSON.stringify({type:"attach",token:session.token}));
+      link.send(JSON.stringify({type:"attach",token:session.token,frameFlow:true}));
     });
     link.addEventListener("message",event=>{
       if (link!==socket || id!==generation) return;
@@ -171,34 +189,39 @@ const OnlineDuel=(()=>{
       lastPacket=performance.now();
       if (data.type==="invalid") {lostRoom(data.error);return;}
       if (data.type==="pong") {
-        lastNetwork=Math.max(0,Math.round(lastPacket-data.nonce));
+        if (sentPingAt===null || data.nonce!==sentPingAt) return;
+        const elapsed=lastPacket-sentPingAt;
+        sentPingAt=null;
+        if (document.hidden) return;
+        if (elapsed>=pingTimeout) {reconnect(link,id);return;}
+        lastNetwork=Math.round(elapsed);
         return;
       }
       if (data.type!=="state") return;
-      if (!socketReady) {sequence=data.ack;socketReady=true;misses=0;}
+      lastFrame=lastPacket;
+      if (Number.isSafeInteger(data.frameId)) frameAck=data.frameId;
+      if (!socketReady) {sequence=data.ack;socketReady=true;}
+      if (data.status==="waiting" || lastNetwork!==null) misses=0;
       if (session.code!==data.code || session.automatic!==data.automatic)
         remember({...session,code:data.code,automatic:data.automatic});
       render(data,id);
     });
-    link.addEventListener("close",()=>{
-      if (link!==socket || id!==generation) return;
-      socketReady=false;
-      clearInterval(pushTimer);
-      clearInterval(pingTimer);
-      if (state?.network) $("network-status").textContent="재연결 중";
-      else if (!loader.hidden) $("loading-message").textContent="대전 서버에 다시 연결하는 중";
-      else message("대전 서버에 다시 연결하는 중");
-      queue.length=0;
-      clearTimeout(timer);
-      timer=setTimeout(()=>connect(id),Math.min(1800,350*++misses));
-    });
+    link.addEventListener("close",()=>reconnect(link,id));
     pushTimer=setInterval(transmit,50);
     pingTimer=setInterval(()=>{
+      if (document.hidden) {sentPingAt=null;return;}
       const now=performance.now();
-      if (now-lastPacket>5000) {link.close();return;}
-      if (socketReady && link.readyState===WebSocket.OPEN && link.bufferedAmount<8192)
+      if (now-lastPacket>=connectionTimeout || (state?.network && now-lastFrame>=connectionTimeout) ||
+          (sentPingAt!==null && now-sentPingAt>=pingTimeout)) {
+        reconnect(link,id);
+        return;
+      }
+      if (sentPingAt===null && now>=nextPing && socketReady && link.readyState===WebSocket.OPEN && link.bufferedAmount<8192) {
+        sentPingAt=now;
+        nextPing=now+pingInterval;
         link.send(JSON.stringify({type:"ping",nonce:now}));
-    },700);
+      }
+    },250);
   }
   function command(kind,fields={}) {
     if (!running || queue.length>=24) return;
@@ -209,7 +232,7 @@ const OnlineDuel=(()=>{
   function stop() {
     running=false;generation++;clearTimeout(timer);
     clearInterval(pushTimer);clearInterval(pingTimer);
-    socket?.close();socket=null;socketReady=false;lastNetwork=0;
+    socket?.close();socket=null;socketReady=false;lastNetwork=null;
     queue.length=0;pending=null;sequence=0;latest=null;firstTick=0;loadingArena=false;
   }
   function leave() {
@@ -313,7 +336,9 @@ const OnlineDuel=(()=>{
       toast("결투의 다리 · 적 코어를 파괴하세요",3.4);
     } else if (firstTick!==data.frame.time || data.result) applyFrame(data.frame,data.seat);
     firstTick=data.frame.time;
-    $("network-status").textContent=realtime && !lastNetwork?"온라인":"온라인 · "+Math.round(lastNetwork)+" ms";
+    const indicator=$("network-status");
+    const label=lastNetwork===null?"연결 확인 중":`${lastNetwork>=1000?"연결 불안정":"온라인"} · ${Math.round(lastNetwork)} ms`;
+    if (indicator.textContent!==label) indicator.textContent=label;
     if (data.status==="ended" && data.result) {
       stop();remember(null);
       $("pause-dialog").close();
@@ -324,6 +349,14 @@ const OnlineDuel=(()=>{
       finish(winner===null?null:winner===data.seat,reason);
     }
   }
+  if (realtime) document.addEventListener("visibilitychange",()=>{
+    if (document.hidden) {
+      hiddenAt=performance.now();
+      return;
+    }
+    if (socket && hiddenAt!==null && performance.now()-hiddenAt>=pingTimeout) reconnect(socket,generation);
+    hiddenAt=null;
+  });
   $("duel-find").addEventListener("click",()=>enter("queue"));
   $("duel-create").addEventListener("click",()=>enter("create"));
   $("duel-join").addEventListener("submit",event=>{event.preventDefault();enter("join");});
