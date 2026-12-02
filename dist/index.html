@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1427">
+  <meta name="description" content="잿빛 경계에서 영웅을 선택하고 세 라인과 정글을 공략하는 PC와 모바일에서 즐기는 5대5 MOBA.">
+  <title>EMBERLINE | 잿빛 경계</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css?v=frontier10">
+  <link rel="preload" as="image" type="image/webp" href="assets/emberline-sigils.webp">
+  <link rel="stylesheet" href="sigils.css?v=frontier10">
+  <link rel="stylesheet" href="client.css?v=frontier10">
+  <link rel="stylesheet" href="frontier.css?v=frontier10">
+  <script defer src="basin.js?v=frontier10"></script>
+  <script defer src="navigation.js?v=frontier10"></script>
+  <script defer src="arena-3d.js?v=frontier10"></script>
+  <script defer src="equipment.js?v=frontier10"></script>
+  <script defer src="game.js?v=frontier10"></script>
+  <script defer src="client.js?v=frontier10"></script>
+  <script defer src="duel-client.js?v=frontier10"></script>
+</head>
+<body>
+  <div id="boot-screen" class="transition-screen boot-screen" role="status" aria-labelledby="boot-label">
+    <div class="transition-shade"></div>
+    <div class="boot-core">
+      <div class="rift-seal" aria-hidden="true"><i></i><i></i><i></i><b class="brand-mark"></b></div>
+      <div class="boot-title">EMBER<span>LINE</span></div><p id="boot-label">잿빛 경계에 접속하는 중</p>
+      <progress id="boot-progress" max="100" value="4" aria-label="게임 준비 진행률"></progress>
+    </div>
+  </div>
+  <noscript><style>#boot-screen{display:none!important}</style><p class="client-noscript">엠버라인을 플레이하려면 JavaScript를 켜 주세요.</p></noscript>
+  <div id="lobby" class="game-client" data-page="home" inert>
+    <div class="client-wallpaper" aria-hidden="true"></div>
+    <header class="client-top">
+      <button class="client-brand" data-page="home" aria-label="엠버라인 홈" type="button"><i class="brand-mark"></i><span>EMBER<b>LINE</b></span></button>
+      <nav class="client-nav" aria-label="게임 메뉴">
+        <button data-page="home" aria-current="page" type="button">홈</button>
+        <button data-page="collection" type="button">영웅</button>
+        <button data-page="maps" type="button">전장</button>
+      </nav>
+      <button class="client-guide" data-help type="button"><span aria-hidden="true">?</span><b>조작 가이드</b></button>
+    </header>
+
+    <main id="client-content">
+      <section class="home-page" data-client-page="home" aria-labelledby="home-title">
+        <div class="home-main">
+          <div class="home-caption"><i></i> EMBERLINE</div>
+          <h1 id="home-title">잿빛 경계</h1>
+          <p>세 전선을 장악하고 적의 코어를 파괴하세요.</p>
+          <button id="start" class="client-action" type="button"><span>플레이</span><b aria-hidden="true">▸</b></button>
+        </div>
+        <aside class="home-dock" aria-label="전장과 경기 기록">
+          <button data-page="maps" type="button" class="dock-tile featured-dock"><i class="dock-glyph" aria-hidden="true">◇</i><span><small>전장</small><strong>세 전장 둘러보기</strong></span><b aria-hidden="true">→</b></button>
+          <button data-page="collection" type="button" class="dock-tile"><i class="dock-glyph" aria-hidden="true">✦</i><span><small>영웅 도감</small><strong>영웅과 스킬</strong></span><b aria-hidden="true">→</b></button>
+          <div class="dock-tile last-match" id="home-record" hidden><i class="dock-glyph" aria-hidden="true">◈</i><span><small>최근 경기</small><strong id="home-record-value"></strong></span></div>
+        </aside>
+      </section>
+
+      <section class="client-inner mode-page" data-client-page="modes" aria-labelledby="mode-title" hidden>
+        <button class="client-back" data-page="home" type="button">← 로비</button>
+        <div class="client-heading"><h2 id="mode-title" tabindex="-1">모드 선택</h2></div>
+        <div class="mode-layout">
+          <div class="mode-options" role="group" aria-label="전투 모드">
+          <button class="mode-item" id="mode-choice" type="button" aria-pressed="true" aria-label="5대5 AI 대전 선택">
+            <span class="mode-copy"><small><i></i> 기본 전투</small><strong>5대5 AI 대전</strong><span>아군과 적을 AI가 조작하는 개인 경기</span></span><b class="mode-check" aria-hidden="true">✓</b>
+          </button>
+          <button class="mode-item duel-mode" id="duel-choice" type="button" aria-pressed="false">
+            <span class="mode-copy"><small><i></i> 온라인 대전</small><strong>1대1 친구 대전</strong><span>방 코드를 공유하고 중앙 전선에서 맞붙으세요.</span></span><b class="mode-check" aria-hidden="true">✓</b>
+          </button>
+          </div>
+          <div class="mode-settings">
+            <h3>경기 설정</h3>
+            <label id="difficulty-label" for="difficulty">AI 난이도</label>
+            <select id="difficulty"><option value="easy">입문</option><option value="normal" selected>일반</option><option value="hard">숙련</option></select>
+            <p id="difficulty-note"></p>
+            <dl class="mode-data"><div><dt>전장</dt><dd id="mode-arena">3종 중 무작위</dd></div><div><dt>승리 조건</dt><dd>적 코어 파괴</dd></div></dl>
+            <button id="duel-resume" type="button" class="secondary" hidden>친구 대전 이어하기</button>
+            <button id="mode-confirm" class="client-action" type="button"><span>영웅 선택</span><b aria-hidden="true">→</b></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="client-inner selection-page" id="selection-page" data-client-page="heroes" aria-labelledby="roster-title" hidden>
+        <div class="selection-heading">
+          <div><button class="client-back" id="roster-back" type="button">← 모드 선택</button><h2 id="roster-title" tabindex="-1">영웅 선택</h2></div>
+          <label class="lane-picker" for="start-lane">출전 포지션<select id="start-lane"><option value="auto">영웅 추천</option><option value="0">북쪽</option><option value="1">중앙</option><option value="2">남쪽</option><option value="-1">정글</option></select></label>
+        </div>
+        <div class="hero-cards" id="hero-cards" role="group" aria-label="영웅 선택">
+          <button class="hero-card chosen" data-hero="0" aria-pressed="true" type="button"><span class="portrait portrait-0"></span><span class="card-text"><strong>카엘</strong><span class="role">근접 전사</span></span><span class="select-icon">✓</span></button>
+          <button class="hero-card" data-hero="1" aria-pressed="false" type="button"><span class="portrait portrait-1"></span><span class="card-text"><strong>리엔</strong><span class="role">제어 마법사</span></span><span class="select-icon">○</span></button>
+          <button class="hero-card" data-hero="2" aria-pressed="false" type="button"><span class="portrait portrait-2"></span><span class="card-text"><strong>베른</strong><span class="role">원거리 사수</span></span><span class="select-icon">○</span></button>
+          <button class="hero-card" data-hero="3" aria-pressed="false" type="button"><span class="portrait portrait-3"></span><span class="card-text"><strong>모라</strong><span class="role">전열 수호자</span></span><span class="select-icon">○</span></button>
+          <button class="hero-card" data-hero="4" aria-pressed="false" type="button"><span class="portrait portrait-4"></span><span class="card-text"><strong>오린</strong><span class="role">회복 지원가</span></span><span class="select-icon">○</span></button>
+        </div>
+        <section id="hero-dossier" aria-labelledby="dossier-name">
+          <div class="draft-portrait">
+            <span id="dossier-portrait" class="portrait portrait-0" aria-hidden="true"></span>
+            <div class="draft-identity"><small id="dossier-role"></small><h3 id="dossier-name"></h3></div>
+          </div>
+          <div class="draft-info">
+            <div class="draft-stats" aria-label="기본 능력치"><div><strong id="draft-hp"></strong><small>체력</small></div><div><strong id="draft-range"></strong><small>사거리</small></div><div><strong id="draft-damage"></strong><small>기본 공격</small></div></div>
+            <div class="draft-passive"><small>지속 효과</small><strong id="dossier-passive"></strong><p id="dossier-passive-text"></p></div>
+            <div class="dossier-skills" aria-label="기술 목록">
+              <div data-dossier="q"><i aria-hidden="true"></i><div><strong></strong><small></small><p></p></div></div>
+              <div data-dossier="w"><i aria-hidden="true"></i><div><strong></strong><small></small><p></p></div></div>
+              <div data-dossier="e"><i aria-hidden="true"></i><div><strong></strong><small></small><p></p></div></div>
+              <div data-dossier="r"><i aria-hidden="true"></i><div><strong></strong><small></small><p></p></div></div>
+            </div>
+            <p id="dossier-counter"></p>
+          </div>
+        </section>
+        <div class="draft-footer"><span id="draft-lane"></span><button id="dossier-launch" class="client-action" type="button"><span id="dossier-action">카엘 확정 · 출전</span><b aria-hidden="true">→</b></button></div>
+      </section>
+
+      <section class="client-inner map-page" data-client-page="maps" aria-labelledby="arena-gallery-title" hidden>
+        <button class="client-back" data-page="home" type="button">← 로비</button>
+        <div class="client-heading"><h2 id="arena-gallery-title" tabindex="-1">전장 로테이션</h2><p>전술 지도를 비교하거나 연습할 전장을 직접 고르세요.</p></div>
+        <div id="arena-cards"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="match-loader" class="transition-screen match-loader" role="region" aria-labelledby="loading-map" hidden>
+    <div class="transition-shade"></div>
+    <div class="load-layout">
+      <div class="load-team load-blue"><h3>청류</h3><div id="load-allies" class="load-roster"></div></div>
+      <div class="load-center">
+        <div class="rift-seal" aria-hidden="true"><i></i><i></i><i></i><b class="brand-mark"></b></div>
+        <small id="loading-mode">5대5 AI 대전</small><h2 id="loading-map"></h2><p id="loading-rule"></p><canvas id="loading-map-art" width="440" height="250" aria-hidden="true"></canvas>
+      </div>
+      <div class="load-team load-red"><h3>적화</h3><div id="load-enemies" class="load-roster"></div></div>
+    </div>
+    <div class="load-progress"><span id="loading-message" role="status"></span><span id="loading-percent" aria-hidden="true"></span><progress id="match-progress" max="100" value="0" aria-label="전장 로딩 진행률"></progress></div>
+  </div>
+
+  <main id="battle" aria-label="엠버라인 전장" hidden>
+    <canvas id="arena" tabindex="-1" aria-label="3D 전장"></canvas>
+    <canvas id="software-arena" aria-hidden="true" hidden></canvas>
+    <canvas id="world-labels" aria-hidden="true"></canvas>
+    <div class="top-shade"></div><div class="bottom-shade"></div>
+    <div id="combat-feed" aria-label="최근 교전"></div>
+    <div class="top-left">
+      <output id="network-status" class="network-status" hidden></output>
+      <button class="icon-button menu-button" id="pause" aria-label="일시정지" type="button">Ⅱ</button>
+      <button class="icon-button" id="sound" aria-pressed="false" aria-label="효과음 켜기" title="효과음" type="button">♪</button>
+    </div>
+    <button class="scoreboard" id="open-score" type="button" aria-label="팀 점수와 전황 보기">
+      <span class="score ally"><small>청류</small><strong id="blue-score">0</strong></span>
+      <span class="clock"><time id="time">00:00</time></span>
+      <span class="score enemy"><strong id="red-score">0</strong><small>적화</small></span>
+    </button>
+    <div id="arena-banner" hidden><strong id="arena-name"></strong><small id="arena-rule"></small></div>
+    <div id="toast" aria-live="polite"></div>
+    <div id="respawn" aria-live="polite" hidden></div>
+    <div class="objective-strip" aria-label="정글 목표물">
+      <span class="epic epic-fury"><i aria-hidden="true">◆</i><small>수호자</small><b id="epic-fury">02:40</b></span>
+      <span class="epic epic-siege"><i aria-hidden="true">◈</i><small>수정체</small><b id="epic-siege">04:35</b></span>
+    </div>
+    <div id="team-buffs" aria-live="polite" hidden></div>
+    <div class="map-wrap" id="map-wrap">
+      <button id="map-toggle" type="button" aria-label="전술 지도 확대" aria-expanded="false">
+        <canvas id="minimap" width="330" height="224" aria-hidden="true"></canvas>
+        <span class="map-zoom" aria-hidden="true">↗</span>
+      </button>
+      <div class="objectives" aria-label="코어 체력"><span><i id="core-0"></i></span><span><i id="core-1"></i></span></div>
+      <div class="map-legend"><strong id="map-title"></strong><span id="map-fury"></span><span id="map-siege"></span><span class="ford-legend" id="ford-legend">╍ 여울</span></div>
+    </div>
+    <div id="target-panel" class="target-panel" hidden>
+      <i id="target-icon" class="mini-portrait"></i><div><strong id="target-name"></strong><span class="target-health"><i id="target-hp"></i><b id="target-hp-label"></b></span></div>
+      <button id="target-clear" type="button" aria-label="공격 고정 해제">×</button>
+    </div>
+    <div id="stick-hint" aria-hidden="true"><i>✥</i> 왼쪽 화면을 끌어 이동</div>
+    <div id="stick" aria-hidden="true" hidden><span class="stick-bearing"></span><i></i></div>
+
+    <div class="desktop-legend"><kbd>우클릭</kbd> 이동·공격 <kbd>A</kbd> 기본 공격 <kbd>P</kbd> 상점</div>
+    <div class="combat-hud">
+      <div class="player-panel">
+        <span id="passive-hud"></span>
+        <span id="player-portrait" class="mini-portrait portrait-0"><b id="level">1</b></span>
+        <div class="player-info"><div class="player-title"><strong id="player-name">카엘</strong><span id="kda">0 / 0 / 0</span></div><div class="hp-bar"><i id="hp-fill"></i><span id="hp-label"></span></div><div class="xp-bar"><i id="xp-fill"></i></div></div>
+        <button id="shop-open" aria-label="상점" aria-haspopup="dialog" type="button"><span aria-hidden="true">◈</span> <b id="gold">0</b></button>
+      </div>
+      <div class="utility-bar">
+        <button id="ward" class="utility" type="button" aria-label="시야 토템"><span>⟐</span><small id="ward-time">시야</small></button>
+        <button id="recall" class="utility" type="button" aria-label="귀환"><span>↥</span><small>귀환</small></button>
+      </div>
+      <div class="skillbar" aria-label="전투 조작">
+        <button data-skill="q" class="skill skill-q" type="button"><kbd>Q</kbd><span class="glyph">◈</span><b></b><small></small></button>
+        <button data-skill="w" class="skill skill-w" type="button"><kbd>W</kbd><span class="glyph">⬡</span><b></b><small></small></button>
+        <button data-skill="e" class="skill skill-e" type="button"><kbd>E</kbd><span class="glyph">➤</span><b></b><small></small></button>
+        <button data-skill="r" class="skill skill-r" type="button"><kbd>R</kbd><span class="glyph">✦</span><b></b><small></small></button>
+        <button data-attack="farm" class="priority farm" type="button" aria-label="미니언과 정글 몬스터 공격"><span>≡</span><small>미니언</small></button>
+        <button data-attack="siege" class="priority siege" type="button" aria-label="포탑과 코어 공격"><span>▥</span><small>포탑</small></button>
+        <button data-attack="free" class="attack" id="attack" type="button" aria-label="기본 공격"><b>✣</b><small>공격</small></button>
+      </div>
+      <div id="cancel-aim" class="cancel-aim" aria-hidden="true" hidden>×</div>
+    </div>
+
+  </main>
+
+  <dialog id="shop" class="shop" aria-labelledby="shop-title">
+    <header class="forge-header">
+      <div><h2 id="shop-title">전장 상점</h2><p id="shop-status"></p></div>
+      <div class="forge-wallet"><span aria-hidden="true">◈</span> <b id="shop-gold">0</b><small>코인</small></div>
+      <button id="shop-close" class="forge-close" aria-label="상점 닫기" type="button" autofocus>×</button>
+    </header>
+    <div class="forge-body">
+      <div id="gear-list" class="forge-list" role="group" aria-label="장비 계열"></div>
+      <section class="forge-detail" aria-labelledby="gear-name">
+        <div class="gear-current"><i id="gear-icon" class="gear-icon" aria-hidden="true"></i><div><small id="gear-tier"></small><h3 id="gear-name"></h3></div></div>
+        <ul id="gear-stats"></ul>
+        <p id="gear-next"></p>
+        <p id="gear-notice" aria-live="polite"></p>
+        <div class="gear-actions"><button id="gear-buy" class="forge-buy" type="button"></button><button id="gear-sell" class="forge-sell" type="button">판매</button></div>
+      </section>
+    </div>
+    <footer class="forge-loadout"><div><strong>장착 장비</strong><span id="gear-count"></span></div><div id="gear-slots" aria-label="장착 장비 목록"></div></footer>
+  </dialog>
+
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-panel">
+      <button class="dialog-close" data-close type="button" aria-label="닫기">×</button>
+      <p class="section-tag">FIELD GUIDE</p><h2 id="help-title">조작 가이드</h2>
+      <p>미니언에 마지막 일격을 넣어 코인을 모으고, 한 라인의 외곽·내곽 포탑을 모두 파괴해 코어로 진격하세요.</p>
+      <dl class="guide-controls">
+        <div><dt>이동</dt><dd>왼쪽 빈 화면 어디든 누르고 끌어요. 처음 누른 곳에 조이스틱이 생기고, 길게 밀면 중심도 손가락을 따라와요.</dd></div>
+        <div><dt>기본 공격</dt><dd>기본 공격은 적 영웅 우선. 미니언·포탑 버튼으로 공격 대상을 고를 수 있어요.</dd></div>
+        <div><dt>상점</dt><dd>기지에 있거나 부활을 기다리는 동안 장비를 구매하고 업그레이드할 수 있어요.</dd></div>
+        <div><dt>대상 지정</dt><dd>적을 가볍게 탭하면 공격이 고정돼요. 이름 옆 ×로 풀 수 있어요.</dd></div>
+        <div><dt>스킬</dt><dd>탭하면 자동 조준해요. 누른 채 끌고 놓으면 직접 조준해요. ×에 놓으면 취소돼요.</dd></div>
+      </dl>
+      <h3 class="guide-platform">PC 조작</h3>
+      <dl class="guide-controls">
+        <div><dt>우클릭</dt><dd>바닥을 누르면 이동하고, 적을 누르면 추적해 기본 공격합니다.</dd></div>
+        <div><dt>Q W E R</dt><dd>누르면 조준 범위가 표시되고 키를 떼면 커서 방향으로 시전합니다. Esc로 취소할 수 있어요.</dd></div>
+        <div><dt>A · 1 · 2</dt><dd>A는 기본 공격, 1은 미니언·몬스터, 2는 포탑 공격입니다.</dd></div>
+        <div><dt>B G P Tab</dt><dd>귀환 · 시야 토템 · 상점 · 전황. S는 이동과 공격 중지입니다.</dd></div>
+      </dl>
+      <p class="guide-tip">궁극기는 5레벨에 열려요. 깊은 강은 다리로 건너세요. 여울이 있는 전장에서는 밝은 물길로 건널 수 있어요.</p>
+    </div>
+  </dialog>
+
+  <dialog id="score-dialog" aria-labelledby="score-title">
+    <div class="dialog-panel">
+      <button class="dialog-close" id="score-close" type="button" aria-label="전황 닫기">×</button>
+      <h2 id="score-title">전황</h2>
+      <p class="score-guide">막타는 미니언 처치, 피해는 적 영웅에게 준 피해, 지원은 아군 회복과 피해 차단을 합산합니다.</p>
+      <div id="score-roster" class="score-roster"></div>
+    </div>
+  </dialog>
+
+  <dialog id="duel-dialog" aria-labelledby="duel-title">
+    <div class="dialog-panel small-dialog">
+      <p class="section-tag">EMBERLINE · ONLINE</p>
+      <h2 id="duel-title">친구 대전</h2>
+      <p id="duel-hero"></p>
+      <div id="duel-entry">
+        <button id="duel-find" class="primary" type="button" hidden>1대1 자동 매칭</button>
+        <button id="duel-create" class="primary" type="button">새 방 만들기 <span>→</span></button>
+        <form id="duel-join">
+          <label for="duel-code">초대 코드</label>
+          <div class="duel-code-row"><input id="duel-code" type="text" maxlength="6" placeholder="6자리 코드" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button type="submit" class="secondary">참가</button></div>
+        </form>
+      </div>
+      <p id="duel-queue" hidden>1대1 자동 매칭 대기열</p>
+      <div id="duel-wait" hidden><strong id="duel-room-code"></strong><button id="duel-copy" type="button" class="secondary">코드 복사</button></div>
+      <p id="duel-message" role="status"></p>
+      <button id="duel-close" type="button" class="secondary">닫기</button>
+    </div>
+  </dialog>
+  <dialog id="pause-dialog" aria-labelledby="pause-title">
+    <div class="dialog-panel small-dialog">
+      <p class="section-tag">EMBERLINE</p><h2 id="pause-title">일시정지</h2>
+      <div class="control-setting"><div><strong>전투 버튼 크기</strong><output id="control-scale-value" for="control-scale">100%</output></div>
+        <label for="control-scale">화면에 맞춘 기본 크기를 조절해요.</label>
+        <input id="control-scale" type="range" min="85" max="120" step="5" value="100" aria-label="전투 버튼 크기">
+      </div>
+      <button id="resume" type="button" class="primary">전투 계속 <span>→</span></button>
+      <button data-help type="button" class="secondary">조작 가이드</button>
+      <button id="quit" type="button" class="secondary">로비로 돌아가기</button>
+    </div>
+  </dialog>
+
+  <dialog id="end-dialog" aria-labelledby="end-title">
+    <div class="dialog-panel small-dialog">
+      <div class="result-seal" aria-hidden="true"><i class="brand-mark"></i></div>
+      <h2 id="end-title">승리</h2><p id="end-summary"></p><p id="end-contribution"></p>
+      <div id="result-stats" class="result-stats"></div>
+      <button id="again" type="button" class="primary">다시 출전 <span>→</span></button>
+      <button id="end-lobby" type="button" class="secondary">로비로 돌아가기</button>
+    </div>
+  </dialog>
+  <dialog id="graphics-dialog" aria-labelledby="graphics-title">
+    <div class="dialog-panel small-dialog">
+      <h2 id="graphics-title">3D 전장을 열 수 없습니다</h2>
+      <p>이 브라우저에서 3D 화면을 초기화하지 못했어요. Chrome 또는 Safari에서 다시 열어보세요.</p>
+      <button id="graphics-close" type="button" class="secondary">닫기</button>
+    </div>
+  </dialog>
+</body>
+</html>
