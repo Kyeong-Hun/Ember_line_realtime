@@ -82,7 +82,7 @@ const OnlineDuel=(()=>{
     const seat=attempt;
     message(action==="queue"?"매칭 대기열에 참가하는 중":action==="create"?"대기실을 여는 중":"대기실에 참가하는 중");
     try {
-      const data=await request(action,{token:seat.token,pick,code});
+      const data=await request(action,{token:seat.token,pick,code,nickname:PlayerProfile.nickname()});
       if (generation!==id) {
         void request("leave",{token:seat.token,code:data.code}).catch(()=>{});
         return;
@@ -264,13 +264,18 @@ const OnlineDuel=(()=>{
         x:slide?previous.x:unit.x,y:slide?previous.y:unit.y};
     });
     const byId=new Map(units.map(unit=>[unit.id,unit]));
+    const heroes=frame.heroes.map(hero=>({...hero,spec:HEROES[hero.index],player:hero.id===seat+1}));
+    for (const hero of heroes) {
+      const unit=byId.get(hero.id);
+      if (unit) unit.nickname=hero.nickname;
+    }
     const p=byId.get(seat+1);
     p.target=byId.get(frame.target)||null;
     p.order=frame.order?{mode:frame.order}:null;
     for (const unit of units) unit.lastTarget=byId.get(unit.lastTarget)||null;
     state.p=p;
     state.units=units;
-    state.heroes=frame.heroes.map(hero=>({...hero,spec:HEROES[hero.index],player:hero.id===p.id}));
+    state.heroes=heroes;
     state.bases=units.filter(unit=>unit.kind==="core").sort((a,b)=>a.team-b.team);
     state.towers=units.filter(unit=>unit.kind==="tower");
     state.minions=units.filter(unit=>unit.kind==="minion");
@@ -331,6 +336,7 @@ const OnlineDuel=(()=>{
       toast("결투의 다리 · 적 코어를 파괴하세요",3.4);
     } else if (firstTick!==data.frame.time || data.result) applyFrame(data.frame,data.seat);
     firstTick=data.frame.time;
+    for (const event of data.frame.events??[]) MatchShow.event(event);
     updateNetworkStatus();
     if (data.status==="ended" && data.result) {
       stop();remember(null);

@@ -155,7 +155,8 @@ function viewOfMatch(match,seat,ended=false) {
   const own=match.heroes[seat];
   return {
     time:rounded(match.time),wave:match.wave,scores:match.scores,buffs:match.buffs,result:match.result??null,
-    target:own.target?.id??null,heroes:match.heroes.map(({id,index,team,level,stats})=>({id,index,team,level,stats})),order:own.order?.mode??null,
+    target:own.target?.id??null,heroes:match.heroes.map(({id,index,team,level,stats,nickname})=>({id,index,team,level,stats,nickname})),order:own.order?.mode??null,
+    events:match.combatEvents?.filter(event=>match.time-event.at<4.5),
     units:units.map(u=>{
       const value={id:u.id,kind:u.kind,team:u.team,x:rounded(u.x),y:rounded(u.y),hp:rounded(u.hp),maxHp:u.maxHp,r:u.r,
         face:rounded(u.face||0),walk:rounded(u.walk||0),flash:u.flash,arrivalUntil:u.arrivalUntil,recall:u.recall,tier:u.tier,lane:u.lane,

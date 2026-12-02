@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0d1427">
+  <meta name="theme-color" content="#21171b">
   <meta name="description" content="잿빛 경계에서 영웅을 선택하고 세 라인과 정글을 공략하는 PC와 모바일에서 즐기는 5대5 MOBA.">
   <title>EMBERLINE | 잿빛 경계</title>
   <link rel="icon" href="data:,">
@@ -12,15 +12,18 @@
   <link rel="stylesheet" href="sigils.css?v=frontier10">
   <link rel="stylesheet" href="client.css?v=frontier10">
   <link rel="stylesheet" href="frontier.css?v=frontier10-tablet2">
+  <link rel="stylesheet" href="presentation.css?v=frontier10-ember">
+  <link rel="stylesheet" href="ember.css?v=frontier10-ember">
   <script defer src="basin.js?v=frontier10"></script>
   <script defer src="navigation.js?v=frontier10"></script>
   <script defer src="arena-3d.js?v=frontier10"></script>
   <script defer src="equipment.js?v=frontier10"></script>
-  <script defer src="game.js?v=frontier10-link2"></script>
-  <script defer src="client.js?v=frontier10-touch2"></script>
+  <script defer src="game.js?v=frontier10-ember"></script>
+  <script defer src="presentation.js?v=frontier10-ember"></script>
+  <script defer src="client.js?v=frontier10-ember"></script>
   <script defer src="duel-frame.js?v=frontier10-link3"></script>
   <script defer src="duel-link.js?v=frontier10-link3"></script>
-  <script defer src="duel-client.js?v=frontier10-link3"></script>
+  <script defer src="duel-client.js?v=frontier10-ember"></script>
 </head>
 <body>
   <div id="boot-screen" class="transition-screen boot-screen" role="status" aria-labelledby="boot-label">
@@ -41,7 +44,11 @@
         <button data-page="collection" type="button">영웅</button>
         <button data-page="maps" type="button">전장</button>
       </nav>
-      <button class="client-guide" data-help type="button"><span aria-hidden="true">?</span><b>조작 가이드</b></button>
+      <div class="client-account">
+        <button class="client-guide" data-help type="button" aria-label="조작 가이드">?</button>
+        <button class="client-guide" data-audio type="button" aria-label="음향 설정">♪</button>
+        <button id="profile-open" type="button"><i aria-hidden="true">◈</i><span id="profile-badge">내 프로필</span></button>
+      </div>
     </header>
 
     <main id="client-content">
@@ -142,6 +149,11 @@
     <canvas id="world-labels" aria-hidden="true"></canvas>
     <div class="top-shade"></div><div class="bottom-shade"></div>
     <div id="combat-feed" aria-label="최근 교전"></div>
+    <div id="combat-call" role="status" aria-live="polite" hidden>
+      <i id="combat-call-source" class="mini-portrait" aria-hidden="true"></i>
+      <div><strong id="combat-call-title"></strong><small id="combat-call-detail"></small></div>
+      <i id="combat-call-target" class="mini-portrait" aria-hidden="true"></i>
+    </div>
     <div class="top-left">
       <output id="network-status" class="network-status" hidden></output>
       <button class="icon-button menu-button" id="pause" aria-label="일시정지" type="button">Ⅱ</button>
@@ -279,19 +291,57 @@
         <label for="control-scale">화면에 맞춘 기본 크기를 조절해요.</label>
         <input id="control-scale" type="range" min="85" max="120" step="5" value="100" aria-label="전투 버튼 크기">
       </div>
+      <button data-audio type="button" class="secondary">음향 설정</button>
       <button id="resume" type="button" class="primary">전투 계속 <span>→</span></button>
       <button data-help type="button" class="secondary">조작 가이드</button>
       <button id="quit" type="button" class="secondary">로비로 돌아가기</button>
     </div>
   </dialog>
 
-  <dialog id="end-dialog" aria-labelledby="end-title">
+  <dialog id="profile-dialog" aria-labelledby="profile-title">
+    <div class="dialog-panel">
+      <button id="profile-close" class="dialog-close" type="button" aria-label="프로필 닫기">×</button>
+      <div class="profile-heading"><i aria-hidden="true">◈</i><div><h2 id="profile-title">내 프로필</h2><p id="profile-origin"></p></div></div>
+      <form id="profile-form">
+        <label for="profile-nickname">게임 닉네임</label>
+        <div class="profile-form-line"><input id="profile-nickname" maxlength="16" autocomplete="off" spellcheck="false" required>
+          <button id="profile-save" type="submit" class="primary">저장</button></div>
+        <p id="profile-message" role="status"></p>
+      </form>
+      <section class="profile-history" aria-label="친구 대전 전적">
+        <h3>친구 대전 전적</h3><dl id="profile-totals"></dl><ol id="profile-recent"></ol>
+      </section>
+      <p id="profile-ai"></p>
+    </div>
+  </dialog>
+  <dialog id="audio-dialog" aria-labelledby="audio-title">
     <div class="dialog-panel small-dialog">
-      <div class="result-seal" aria-hidden="true"><i class="brand-mark"></i></div>
-      <h2 id="end-title">승리</h2><p id="end-summary"></p><p id="end-contribution"></p>
-      <div id="result-stats" class="result-stats"></div>
-      <button id="again" type="button" class="primary">다시 출전 <span>→</span></button>
-      <button id="end-lobby" type="button" class="secondary">로비로 돌아가기</button>
+      <button id="audio-close" class="dialog-close" type="button" aria-label="음향 설정 닫기">×</button>
+      <h2 id="audio-title">음향 설정</h2>
+      <label class="audio-toggle"><input id="audio-music" type="checkbox"> 배경음악</label>
+      <label class="audio-toggle"><input id="audio-effects" type="checkbox"> 효과음</label>
+      <label class="audio-slider" for="audio-volume">전체 음량 <output id="audio-level">60%</output></label>
+      <input id="audio-volume" type="range" min="0" max="100" value="60">
+    </div>
+  </dialog>
+  <dialog id="end-dialog" aria-labelledby="end-title">
+    <div class="dialog-panel result-panel">
+      <div class="result-intro">
+        <div class="result-seal" aria-hidden="true"><i class="brand-mark"></i></div>
+        <h2 id="end-title">승리</h2><p id="end-summary"></p><p id="end-contribution"></p>
+      </div>
+      <section id="result-mvp" class="result-mvp" aria-label="최우수 영웅" hidden>
+        <i id="result-mvp-art" class="mini-portrait" aria-hidden="true"></i>
+        <div><small>MVP</small><strong id="result-mvp-name"></strong><span id="result-mvp-line"></span></div>
+      </section>
+      <section id="result-personal" class="result-personal" aria-labelledby="result-player-title" hidden>
+        <h3 id="result-player-title">내 전적</h3><div id="result-stats" class="result-stats"></div>
+      </section>
+      <button id="result-skip" class="secondary" type="button">결과 바로 보기</button>
+      <div id="result-actions" hidden>
+        <button id="again" type="button" class="primary">다시 출전</button>
+        <button id="end-lobby" type="button" class="secondary">로비로 돌아가기</button>
+      </div>
     </div>
   </dialog>
   <dialog id="graphics-dialog" aria-labelledby="graphics-title">

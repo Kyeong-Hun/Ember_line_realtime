@@ -106,6 +106,7 @@ function startBattle(arena) {
     [slots[selection],slots[switchWith]]=[slots[switchWith],slots[selection]];
   }
   const p=hero(selection,0,true,lane,0);
+  p.nickname=PlayerProfile.nickname();
   const allies=HEROES.map((_,index)=>index).filter((index)=>index!==selection)
     .map((index,slot)=>hero(index,0,false,slots[index],slot+1));
   const enemies=[0,1,2,3,4].map((index)=>hero(index,1,false,SUGGESTED_LANES[index],index));
@@ -135,6 +136,8 @@ function showBattleUI(arena) {
   $("lobby").hidden=true;
   battle.hidden=false;
   $("combat-feed").replaceChildren();
+  MatchShow.reset();
+  GameAudio.scene("battle");
   battle.classList.remove("battle-arrival");
   void battle.offsetWidth;
   battle.classList.add("battle-arrival");
@@ -164,7 +167,8 @@ function showBattleUI(arena) {
   window.scrollTo(0,0);
   resize();
   centerCamera(1);
-  $("player-name").textContent=p.spec.name;
+  $("player-name").textContent=unitName(p);
+  $("player-name").title=p.spec.name;
   $("player-portrait").className="mini-portrait portrait-"+p.index;
   battle.dataset.hero=String(p.index);
   for (const button of buttons) {
@@ -262,10 +266,43 @@ function awardMinion(target,source) {
     if (h!==lastHit) h.gold+=7;
   }
 }
+function unitName(unit) {return unit?.nickname||unit?.spec?.name||unit?.name||"전장";}
+function matchMvp(heroes,team) {
+  const score=({stats:s})=>s.kills*4+s.assists*2.4-s.deaths*1.5+s.farm*.14+s.damage/380+s.support/260;
+  return heroes.filter(unit=>unit.team===team).reduce((best,unit)=>!best||score(unit)>score(best)?unit:best,null);
+}
+function sendCombatEvent(kind,team,source=null,target=null,lane=null) {
+  const actor=unit=>unit?{name:unitName(unit),index:unit.kind==="hero"?unit.index:null}:null;
+  const id=(state.combatEventId||0)+1;
+  state.combatEventId=id;
+  const event={id,at:state.time,kind,team,source:actor(source),target:actor(target),lane};
+  if (state.authoritative) {
+    (state.combatEvents??=[]).push(event);
+    if (state.combatEvents.length>10) state.combatEvents.shift();
+  } else MatchShow.event(event);
+}
+function warnLastTower(tower,hpBefore) {
+  if (tower.tier!==2 || !isAlive(tower) || baseShield(tower)) return;
+  const lastTeamTower=state.towers.every(other=>other===tower||other.team!==tower.team||!isAlive(other));
+  const critical=tower.hp<=tower.maxHp*.30 && hpBefore>tower.maxHp*.30;
+  if (critical && !tower.criticalAlert) {
+    tower.criticalAlert=true;
+    sendCombatEvent(lastTeamTower?"last-critical":"critical",tower.team,null,tower,tower.lane);
+  } else if ((lastTeamTower||tower.hp<=tower.maxHp*.65) && !tower.dangerAlert) {
+    tower.dangerAlert=true;
+    sendCombatEvent(lastTeamTower?"last-danger":"danger",tower.team,null,tower,tower.lane);
+  }
+}
 function awardHero(target,source) {
   const killer = source?.kind==="hero" ? source : [...target.dealtBy].filter(([,time])=>state.time-time<5).at(-1)?.[0];
   const team = 1-target.team;
-  if (source?.team<2 || killer) state.scores[team]++;
+  if (source?.team<2 || killer) {
+    const first=state.scores[0]+state.scores[1]===0;
+    state.scores[team]++;
+    const multi=killer&&(killer.lastKillAt??-100)>state.time-9?(killer.multi||1)+1:1;
+    if (killer) {killer.lastKillAt=state.time;killer.multi=multi;}
+    sendCombatEvent(first?"first":multi>=3?"triple":multi===2?"double":"kill",team,killer||source,target);
+  } else sendCombatEvent("fall",target.team,source,target);
   if (killer) {
     killer.stats.kills++;
     killer.gold += 90;
@@ -372,7 +409,9 @@ function damage(target,amount,source,slow=0,root=0) {
     if (target.shieldFrom && target.shieldFrom!==target) target.shieldFrom.stats.support+=absorbed;
   }
   if (source?.kind==="hero" && target.kind==="hero" && source.team!==target.team) source.stats.damage+=Math.min(target.hp,amount);
+  const hpBefore=target.hp;
   target.hp = Math.max(0,target.hp-amount);
+  if (target.kind==="tower" && amount>0) warnLastTower(target,hpBefore);
   if (source && (source.player || target.player) && amount>0 && (target.kind==="hero" || target.kind==="tower" || target.kind==="monster")) {
     spark(target.x,target.y,source.spec?.color||TEAM[source.team],"impact",target.kind==="tower"?26:20,angleTo(source,target));
     if (target.player) {
@@ -396,8 +435,10 @@ function damage(target,amount,source,slow=0,root=0) {
     for (const h of state.heroes.filter((unit)=>unit.team!==target.team)) { h.gold+=65; gainXP(h,27); }
     toast((target.team===0?"아군":"적")+" 포탑이 파괴되었습니다!");
     feedEvent(source,target,"포탑 파괴");
+    sendCombatEvent(target.tier===2?"gate":"tower",target.team,source,target,target.lane);
   }
   if (target.kind==="core") {
+    sendCombatEvent("core",target.team,source,target);
     if (state.authoritative) endOnline(1-target.team,"core");
     else finish(target.team!==0);
   }
@@ -1032,6 +1073,7 @@ function awardCamp(camp,source) {
   }
   state.buffs[source.team][camp.buff]=state.time+(camp.buff==="siege"?88:currentArena.duration);
   for (const ally of state.heroes) if (ally.team===source.team && ally!==source) {ally.gold+=camp.gold;gainXP(ally,40);}
+  sendCombatEvent("objective",source.team,source,camp);
   toast((source.team===0?"청류":"적화")+" 팀이 "+camp.name+"을 확보했습니다!");
 }
 function updateCamp(unit,dt) {
@@ -2102,7 +2144,7 @@ function updateTargetHud() {
   if (!shown) return;
   $("target-icon").className="mini-portrait "+(target.kind==="hero"?"portrait-"+target.index:"target-symbol");
   $("target-icon").textContent=target.kind==="hero"?"":target.team===2?"◆":"▥";
-  $("target-name").textContent=target.spec?.name||target.name;
+  $("target-name").textContent=unitName(target);
   $("target-hp-label").textContent=Math.ceil(target.hp)+" / "+target.maxHp;
   percent("target-hp",fraction(target));
 }
@@ -2258,7 +2300,8 @@ function openScore() {
       const portrait=document.createElement("i");
       portrait.className="mini-portrait portrait-"+hero.index;
       const name=document.createElement("strong");
-      name.textContent=hero.spec.name+(hero.player?" (나)":"");
+      name.textContent=unitName(hero)+(hero.player?" (나)":"");
+      name.title=hero.spec.name;
       const stats=document.createElement("small");
       stats.textContent="Lv "+hero.level+"  ·  "+[hero.stats.kills,hero.stats.deaths,hero.stats.assists].join("/");
       const contribution=document.createElement("small");
@@ -2283,7 +2326,7 @@ function finish(victory,reason="core") {
   $("end-title").textContent=victory===null?"무승부":victory?"승리":"패배";
   const {kills,deaths,assists,farm,damage,support}=state.p.stats;
   const duration=timeLabel(state.time);
-  $("end-dialog").dataset.result=victory?"victory":"defeat";
+  $("end-dialog").dataset.result=victory===null?"draw":victory?"victory":"defeat";
   $("end-summary").textContent=({left:victory?"상대가 기권했습니다.":"기권으로 경기가 종료되었습니다.",
     disconnect:"연결이 끊겨 경기가 종료되었습니다.",time:"제한 시간 종료 · 남은 코어와 포탑, 처치 수로 판정"})[reason] ??
     (victory?"적 코어를 파괴했습니다.":"아군 코어가 파괴되었습니다.");
@@ -2298,13 +2341,15 @@ function finish(victory,reason="core") {
     return item;
   }));
   GameClient.recordMatch(victory,currentArena.name,duration);
-  $("end-dialog").showModal();
-  sound(victory?440:105,.43,"triangle");
+  MatchShow.result(victory);
 }
 function goLobby(page="home") {
   if (state?.network) OnlineDuel.leave();
   clearInput();
   closeShop();
+  $("audio-dialog").close();
+  MatchShow.reset();
+  GameAudio.scene("lobby");
   state=null;
   $("end-dialog").close();
   $("pause-dialog").close();
@@ -2332,25 +2377,14 @@ function sound(freq,length,wave,volume=.055,delay=0,pitchEnd=.63) {
   osc.frequency.setValueAtTime(freq,now);
   osc.frequency.exponentialRampToValueAtTime(freq*pitchEnd,now+length);
   amp.gain.setValueAtTime(.0001,now);
-  amp.gain.exponentialRampToValueAtTime(volume,now+.007);
+  amp.gain.exponentialRampToValueAtTime(volume*GameAudio.gain(),now+.007);
   amp.gain.exponentialRampToValueAtTime(.0001,now+length);
   osc.connect(amp);
   amp.connect(audioContext.destination);
   osc.start(now);
   osc.stop(now+length+.015);
 }
-function toggleSound() {
-  if (muted) {
-    const Context=window.AudioContext||window.webkitAudioContext;
-    if (!Context) return;
-    audioContext??=new Context();
-    audioContext.resume().catch(()=>{});
-  }
-  muted=!muted;
-  $("sound").setAttribute("aria-pressed",String(!muted));
-  $("sound").setAttribute("aria-label",muted?"효과음 켜기":"효과음 끄기");
-  if (!muted) sound(307,.15,"triangle");
-}
+function toggleSound() { GameAudio.toggle(); }
 const stick=$("stick");
 function showStickCenter() {
   stick.style.left=input.stickOrigin.x+"px";

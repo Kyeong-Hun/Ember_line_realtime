@@ -55,6 +55,7 @@ function begin(room, guest, now) {
   room.startsAt = now+3000;
   room.lastStep = room.startsAt;
   room.match = createMatch(room.players.map(player=>player.pick));
+  for (const [seat,player] of room.players.entries()) room.match.heroes[seat].nickname=player.nickname;
   queue.delete(room.players[0]);
   queue.delete(guest);
 }
@@ -161,7 +162,7 @@ const loop = setInterval(()=>{
 loop.unref();
 
 const MIME = {html:"text/html; charset=utf-8", css:"text/css; charset=utf-8", js:"text/javascript; charset=utf-8",
-  webp:"image/webp",png:"image/png",jpg:"image/jpeg",svg:"image/svg+xml"};
+  webp:"image/webp",png:"image/png",jpg:"image/jpeg",svg:"image/svg+xml",mp3:"audio/mpeg"};
 const assetRoot = new URL("../dist/",import.meta.url);
 const version = process.env.EMBERLINE_BUILD_ID || "frontier-realtime10";
 const html = (await readFile(new URL("index.html",assetRoot),"utf8"))
@@ -206,7 +207,9 @@ async function roomRequest(req,res,action) {
   }
   if (previous) return json(res,200,stateFor(previous,now));
   if (!HEROES[message.pick] || !Number.isInteger(message.pick)) return problem(res,400,"영웅을 먼저 선택해 주세요.");
-  const player = {proof:key,pick:message.pick,seen:now,seq:0,input:{x:0,y:0,hold:null},actions:[],socket:null};
+  const name=typeof message.nickname==="string"?message.nickname.normalize("NFKC").trim():"";
+  const nickname=/^[\p{L}\p{N}_]{2,16}$/u.test(name)?name:undefined;
+  const player = {proof:key,pick:message.pick,nickname,seen:now,seq:0,input:{x:0,y:0,hold:null},actions:[],socket:null};
   if (action==="join") {
     const room = typeof message.code==="string" ? rooms.get(message.code) : null;
     if (!room || room.automatic) return problem(res,404,"방 코드가 올바르지 않습니다.");
@@ -230,11 +233,27 @@ const app = createServer(async(req,res)=>{
     if (req.method==="POST" && ["create","join","queue","leave"].includes(action)) return await roomRequest(req,res,action);
     if (req.method!=="GET" && req.method!=="HEAD") return problem(res,404,"주소를 찾을 수 없습니다.");
     const asset = path==="/" ? "index.html" : path.slice(1);
-    if (!/^(?:[a-z0-9-]+\.(?:html|css|js)|assets\/[a-z0-9-]+\.(?:webp|png|jpg|svg))$/.test(asset))
+    if (!/^(?:[a-z0-9-]+\.(?:html|css|js)|assets\/[a-z0-9-]+\.(?:webp|png|jpg|svg|mp3))$/.test(asset))
       return problem(res,404,"주소를 찾을 수 없습니다.");
     const content = asset==="index.html" ? html : await readFile(new URL(asset,assetRoot));
-    res.writeHead(200,{"content-type":MIME[asset.split(".").pop()],"x-content-type-options":"nosniff",
-      "cache-control":"no-cache"});
+    const type=MIME[asset.split(".").pop()];
+    const headers={"content-type":type,"x-content-type-options":"nosniff","cache-control":"no-cache"};
+    if (type==="audio/mpeg") {
+      headers["accept-ranges"]="bytes";
+      const range=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range??"");
+      if (range && (range[1] || range[2])) {
+        const start=range[1]?Number(range[1]):Math.max(0,content.length-Number(range[2]));
+        const end=range[1]&&range[2]?Math.min(content.length-1,Number(range[2])):content.length-1;
+        if (start>end) {
+          res.writeHead(416,{...headers,"content-range":`bytes */${content.length}`});
+          return res.end();
+        }
+        res.writeHead(206,{...headers,"content-range":`bytes ${start}-${end}/${content.length}`,"content-length":end-start+1});
+        return res.end(req.method==="HEAD"?undefined:content.subarray(start,end+1));
+      }
+      headers["content-length"]=content.length;
+    }
+    res.writeHead(200,headers);
     res.end(req.method==="HEAD"?undefined:content);
   } catch (error) {
     if (error.code==="ENOENT") return problem(res,404,"주소를 찾을 수 없습니다.");

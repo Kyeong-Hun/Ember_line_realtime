@@ -1,0 +1,95 @@
+:root {
+  --client-bg:#130f12;
+  --client-ink:#fff1df;
+  --client-line:#be8a624a;
+  --client-panel:#21191bf5;
+  --client-gold:#ffc28b;
+  --tactical-ink:#fff1df;
+  --tactical-surface:#231b1df5;
+  --tactical-line:#b77c566f;
+  --tactical-accent:#ffae67;
+  --ember-hot:#ffd39b;
+  --ember-glow:#eb7d374e;
+}
+.client-wallpaper::after {
+  background:radial-gradient(ellipse at 49% 65%,#a33d225c,transparent 64%),
+    linear-gradient(90deg,#1b1115ef 3%,#231519b3 40%,#17131926 75%,#2113168d),
+    linear-gradient(0deg,#110e13f1,transparent 56%);
+}
+.game-client:not([data-page="home"]) .client-wallpaper::after { background:linear-gradient(112deg,#181217fa,#272024ef 61%,#41231bc7); }
+.client-top { background:linear-gradient(108deg,#21171bf5,#21181df4 72%,#31201d); border-color:#b986615b; }
+.client-nav button[aria-current] { color:#fff1dd; background:linear-gradient(0deg,#db733a35,transparent 83%); }
+.client-guide,#profile-open { color:#ffebda;background:#342222;border-color:#bb866c80; }
+#profile-open i,.dock-glyph,.home-caption { color:#ffa76e; }
+.home-main h1 { color:#fff1de; text-shadow:0 6px 40px #10080ada; }
+.home-main p,.dock-tile small,.mode-copy > span,.client-heading p { color:#e4ccbb; }
+.client-action,.primary,.forge-buy {
+  color:#2d1511; border-color:#ffd8af;
+  background:linear-gradient(109deg,#ffdfb1,#ff9e60 78%,#f38951);
+  box-shadow:0 4px 22px #cc693345,inset 0 1px #fff8;
+}
+.client-action:hover,.primary:hover,.forge-buy:hover { background:#ffdaaa; }
+#start { animation:ember-action 3.1s ease-in-out infinite alternate; }
+@keyframes ember-action {
+  from { box-shadow:inset 0 1px #fff9,0 3px 15px #df692535; }
+  to { box-shadow:inset 0 1px #fff9,0 5px 29px #ee792471,0 0 1px 1px #ffab735d; }
+}
+.dock-tile { background:linear-gradient(128deg,#402b2aea,#22191ff7); }
+.featured-dock { background:linear-gradient(103deg,#3a2425e5,#211c23b7),url("assets/emberline-key.webp") center 59%/cover; }
+.dock-glyph { background:#a6593c39; }
+.mode-options .mode-item { border-color:#9f715b8c;
+  background-image:linear-gradient(0deg,#24191dfa 5%,#39252495 47%,#26171f18 87%),url("assets/emberline-key.webp"); }
+.mode-options .duel-mode { background-image:linear-gradient(0deg,#25191efc 5%,#3d27288e 48%,#32202213 83%),url("assets/emberline-guardians.webp"); }
+.mode-options .mode-item[aria-pressed="true"] { box-shadow:0 0 0 1px #f693595f,inset 0 -3px var(--tactical-accent); }
+.mode-settings,.arena-card { background:linear-gradient(146deg,#392928,#241a1d); }
+.mode-settings h3,.mode-data dd,.mode-settings label,.lane-picker {color:#f7ddc5;}
+.map-page .arena-card > div { background:#251b1ff2; }
+.map-page .arena-card { border-color:#b987675f;background:#261c20; }
+.arena-card .arena-buff { color:#dfc2ad; }
+.arena-practice { color:#ffe9d4;background:#472b2c;border-color:#b7846378; }
+.arena-practice:hover { background:#5d3a37; }
+#hero-dossier { background:#251b20; }
+.draft-portrait::after {background:linear-gradient(0deg,#251b21f2,transparent 70%);}
+.draft-stats > div,.dossier-skills > div,.selection-page .hero-card { background:#36282e; border-color:#b9826244; }
+.selection-page .hero-card.chosen { background:linear-gradient(110deg,#5b392e,#34262e); }
+.draft-info,.draft-stats small,.dossier-skills p { color:#e5cab7; }
+#match-loader .load-center,.call-emblem {background:#2d2022f2;border-color:#c08b6479;}
+#battle .top-shade { background:linear-gradient(#141012b8,transparent); }
+#battle .bottom-shade { background:linear-gradient(0deg,#171014ac,transparent); }
+#battle .top-left .icon-button,.utility { background:linear-gradient(145deg,#56392b,#241b21 75%);border-color:#c7946e75;color:#ffecd9; }
+#battle .map-wrap { background:linear-gradient(155deg,#422b29,#251a1e 68%);border-color:#d1976e99; }
+#battle .scoreboard { border-color:#cf926d93; background:linear-gradient(95deg,#355449ed,#251c23f5 36% 65%,#6d3436ec); }
+#battle .clock,#battle .objective-strip .epic,#battle #team-buffs { background:#2b2024eb; }
+#battle .player-panel { background:linear-gradient(116deg,#3f2e2cf1,#271d23f5 69%);border-color:#c18c6d8a; }
+#battle #passive-hud { background:#2b1e23ef;border-color:#cb966c85;color:#fbe0c6; }
+#battle .skillbar .attack { border-color:#ffce9e;color:#fff0dc;
+  background:radial-gradient(circle at 44% 33%,#a05a3b,#583530 60%,#34242b); box-shadow:inset 0 0 0 5px #40282abf,0 4px 12px #1d1119b8; }
+#battle .skillbar .priority { background:#34252ceb;color:#ffdebe;border-color:#a9785eae; }
+#battle .skillbar .commanded,#battle .skillbar .aiming { border-color:#ffbb81; box-shadow:0 0 14px #ef8e5380; }
+#battle #stick { border-color:#c496779d; background:radial-gradient(circle,#463033ad 0% 37%,#74473962 38% 63%,#352628a2 65%); }
+#battle #stick i { background:radial-gradient(circle at 39% 28%,#ffe6c1,#ab7050 45%,#5b3a32 75%); border-color:#ffd5a8; }
+dialog .dialog-panel,.shop { background:linear-gradient(139deg,#3b2b2c,#261c21 77%);border-color:#b987677d; }
+.forge-list,.forge-detail,.forge-loadout,.control-setting { background:#32242ae8;border-color:#b1805e50; }
+#profile-nickname,#profile-totals div { background:#36262b;border-color:#bf90717b; }
+.profile-heading i { color:#ffbe80;border-color:#f3ab7383;background:radial-gradient(ellipse at top,#814c35,#342229); }
+#profile-message,#profile-recent b[data-outcome="win"] { color:#ffca95; }
+.audio-toggle input,#audio-volume { accent-color:#ffa15f; }
+#combat-call { --call-accent:#ffc38c;
+  width:min(376px,calc(100vw - 27px));grid-template-columns:34px minmax(0,1fr) 34px;gap:7px;padding:6px 8px;
+  background:linear-gradient(93deg,#2d1d24f2,#523126fb 48%,#2d1d24f2);
+  box-shadow:0 7px 22px #1e0f18ba,inset 0 0 14px #eb894324; }
+#combat-call[data-side="enemy"] { --call-accent:#ffb0a0;background:linear-gradient(94deg,#2c1b24ef,#622c35f7,#2c1b24ef); }
+#combat-call strong { font-size:clamp(.85rem,1.95vw,1.26rem); }
+#combat-call small { font-size:clamp(.65rem,1.43vw,.8rem);color:#ffeddf; }
+#combat-call .mini-portrait { width:34px;height:34px;border-radius:8px; }
+#combat-call[data-urgent="true"].call-in { animation:call-in .34s ease-out both,ember-warning 1.3s .34s ease-in-out infinite alternate; }
+@keyframes ember-warning {
+  from { box-shadow:0 7px 22px #1e0f18ba,0 0 8px #e4823929; }
+  to { box-shadow:0 7px 22px #1e0f18ba,0 0 19px #eb8d5267; }
+}
+#end-dialog[data-result="victory"] {
+  --result-ink:#ffcb91;--result-shadow:#ec9868; background:radial-gradient(ellipse at center top,#684132,#33242b 49%,#20161c 96%);
+  box-shadow:0 0 63px #e8813b50,0 20px 70px #000a;
+}
+#end-dialog[data-result="victory"] .result-mvp { background:linear-gradient(90deg,#432e2a,#523728 50%,#432e2a); }
+@media (prefers-reduced-motion:reduce) { #start,#combat-call[data-urgent="true"].call-in { animation:none; } }
