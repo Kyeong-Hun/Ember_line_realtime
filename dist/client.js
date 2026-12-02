@@ -1,5 +1,10 @@
 "use strict";
 
+// Safari still exposes its native pinch gesture on some iPadOS versions.
+for (const type of ["gesturestart","gesturechange"]) {
+  document.addEventListener(type,event=>event.preventDefault(),{passive:false});
+}
+
 const GameClient=(()=>{
   const pages=[...document.querySelectorAll("[data-client-page]")];
   const nav=[...document.querySelectorAll(".client-nav [data-page]")];

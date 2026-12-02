@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { sharedSimulation } from "../scripts/shared-simulation.mjs";
+import duelFrame from "../dist/duel-frame.js";
 
 const simulation = await sharedSimulation();
 const {
@@ -17,6 +18,7 @@ const MAX_ROOMS = 80;
 const MAX_PAYLOAD = 4096;
 const MAX_BACKLOG = 64 * 1024;
 const MAX_UNACKED_FRAMES = 8;
+const PACKED_WINDOW = 6;
 const INPUT_TIMEOUT = 1000;
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const publicOrigin = process.env.EMBERLINE_PUBLIC_ORIGIN;
@@ -77,9 +79,22 @@ function broadcast(room,now) {
     const socket=player.socket;
     if (socket?.readyState!==WebSocket.OPEN || socket.bufferedAmount>MAX_BACKLOG) continue;
     const flow=socket.frameFlow;
-    if (flow && room.status==="live" && flow.sent-flow.ack>=MAX_UNACKED_FRAMES) continue;
+    if (flow && room.status==="live") {
+      const limit=flow.packed?PACKED_WINDOW:MAX_UNACKED_FRAMES;
+      if (flow.sent-flow.ack>=limit) continue;
+      if (flow.packed && now<flow.nextSend) continue;
+    }
     const state={type:"state",...stateFor(player,now)};
-    if (flow) state.frameId=++flow.sent;
+    if (flow) {
+      state.frameId=++flow.sent;
+      if (flow.packed && state.frame) {
+        state.frame=duelFrame.pack(state.frame);
+        state.frameFormat=1;
+        flow.sentAt[state.frameId%PACKED_WINDOW]=now;
+        // Spread snapshots out for a slow connection while the simulation keeps ticking.
+        flow.nextSend=now+Math.max(0,Math.min(250,flow.ackDelay/4)-10);
+      }
+    }
     send(socket,state);
   }
 }
@@ -266,7 +281,9 @@ sockets.on("connection",socket=>{
       seat.socket?.close(4001,"Replaced");
       player=seat;
       player.socket=socket;
-      if (data.frameFlow===true) socket.frameFlow={sent:0,ack:0};
+      if (data.frameFlow===true) {
+        socket.frameFlow={sent:0,ack:0,packed:data.frameFormat===1,sentAt:[],ackDelay:0,nextSend:0};
+      }
       player.seen=now;
       stopInput(player);
       send(socket,{type:"state",...stateFor(player,now)});
@@ -280,6 +297,10 @@ sockets.on("connection",socket=>{
     if (data?.type==="input" || data?.type==="frameAck") {
       const flow=socket.frameFlow;
       if (flow && Number.isSafeInteger(data.frameAck) && data.frameAck>flow.ack && data.frameAck<=flow.sent) {
+        if (flow.packed) {
+          const delay=now-flow.sentAt[data.frameAck%PACKED_WINDOW];
+          if (delay>=0) flow.ackDelay=flow.ackDelay*.7+delay*.3;
+        }
         flow.ack=data.frameAck;
       }
       if (data.type==="frameAck") return;

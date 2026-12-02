@@ -205,6 +205,13 @@ dialog .dialog-panel,.shop { background:linear-gradient(137deg,#1c2a45,#111a30 7
   #battle .objective-strip small { display:none; }
 }
 
+@media (any-pointer:coarse) {
+  html,body,dialog { touch-action:pan-x pan-y; }
+  #battle, #battle button, .client-top button, .home-page button,
+  .mode-item, .client-action, .hero-card, .dialog-close { touch-action:none; }
+  #duel-code, .mode-settings select, .lane-picker select { font-size:16px; }
+}
+
 @media (orientation:landscape) and (any-pointer:coarse) and (min-width:700px) and (min-height:450px) {
   :root {
     --tablet-left:max(18px,calc(env(safe-area-inset-left, 0px) + 8px));

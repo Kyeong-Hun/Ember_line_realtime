@@ -23,7 +23,7 @@ function openDuelLink({url,token,visible,coalesce},emit) {
     inFlight=coalesce;
     emit(frame);
   }
-  socket.addEventListener("open",()=>send({type:"attach",token,frameFlow:true}));
+  socket.addEventListener("open",()=>send({type:"attach",token,frameFlow:true,frameFormat:1}));
   socket.addEventListener("close",disconnect);
   socket.addEventListener("message",event=>{
     if (closed) return;
@@ -39,6 +39,7 @@ function openDuelLink({url,token,visible,coalesce},emit) {
       return;
     }
     if (data.type!=="state") {emit({kind:"message",data});return;}
+    if (data.frameFormat===1) data.frame=DuelFrameV1.unpack(data.frame);
     lastFrame=lastPacket;
     ready=true;
     playing=data.status==="live";
@@ -89,6 +90,9 @@ function openDuelLink({url,token,visible,coalesce},emit) {
 }
 
 if (typeof document==="undefined") {
+  const codecURL=new URL("duel-frame.js",self.location.href);
+  codecURL.search=self.location.search;
+  importScripts(codecURL.href);
   let link;
   self.addEventListener("message",({data})=>{
     if (data.kind==="start") link=openDuelLink({...data,coalesce:true},event=>self.postMessage(event));
