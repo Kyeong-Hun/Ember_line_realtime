@@ -277,11 +277,12 @@ sockets.on("connection",socket=>{
       send(socket,{type:"pong",nonce:data.nonce});
       return;
     }
-    if (data?.type==="input") {
+    if (data?.type==="input" || data?.type==="frameAck") {
       const flow=socket.frameFlow;
       if (flow && Number.isSafeInteger(data.frameAck) && data.frameAck>flow.ack && data.frameAck<=flow.sent) {
         flow.ack=data.frameAck;
       }
+      if (data.type==="frameAck") return;
       player.seen=now;
       const playing=player.room.status==="live" && now>=player.room.startsAt;
       acceptInput(player,playing?data:{seq:data.seq});

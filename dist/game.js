@@ -1533,8 +1533,9 @@ function resize() {
   const rect=worldCanvas.getBoundingClientRect();
   surface.width=rect.width;
   surface.height=rect.height;
-  const pixelBudget=softwareCanvas.hidden?2160:1600;
-  surface.dpr=Math.min(window.devicePixelRatio||1,1.75,pixelBudget/Math.max(rect.width,rect.height));
+  const onlineSoftware=state.network && !softwareCanvas.hidden;
+  const pixelBudget=softwareCanvas.hidden?2160:onlineSoftware?1280:1600;
+  surface.dpr=Math.min(window.devicePixelRatio||1,onlineSoftware?1.25:1.75,pixelBudget/Math.max(rect.width,rect.height));
   surface.zoom=clamp(Math.min(rect.width/(rect.height>rect.width?520:625),rect.height/465),.50,1.38);
   for (const canvas of [worldCanvas,softwareCanvas,overlay]) {
     canvas.width=Math.max(1,Math.round(rect.width*surface.dpr));
@@ -2784,22 +2785,31 @@ window.addEventListener("resize",()=>{clearInput();resize();});
 window.addEventListener("blur",clearInput);
 document.addEventListener("visibilitychange",()=>{if (document.hidden && !state?.network) pause();});
 
+let lastNetworkDraw=null;
 function frame(now) {
-  const dt=Math.min((now-previous)/1000,.12);
+  const frameGap=now-previous;
+  const dt=Math.min(frameGap/1000,.12);
   previous=now;
   if (state && renderer && !battle.hidden) {
     const redraw=state.phase==="playing" || state.redraw;
     if (state.network && state.phase!=="ended") {
-      OnlineDuel.interpolate(now);
-      centerCamera(1-Math.exp(-dt*12));
-      draw();
+      if (!document.hidden && lastNetworkDraw!==null && frameGap>=120) OnlineDuel.noteScreenDelay(frameGap);
+      const interval=1000/(softwareCanvas.hidden?60:30);
+      const elapsed=lastNetworkDraw===null?interval:now-lastNetworkDraw;
+      if (elapsed>=interval-1 || state.redraw) {
+        lastNetworkDraw=now;
+        OnlineDuel.interpolate(now);
+        centerCamera(1-Math.exp(-Math.min(elapsed/1000,.12)*12));
+        draw();
+        state.redraw=false;
+      }
     } else if (state.phase==="playing") {
       const steps=Math.max(1,Math.ceil(dt/.028));
       for (let step=0;step<steps && state.phase==="playing";step++) update(dt/steps);
       centerCamera(1-Math.exp(-dt*12));
     }
     if (redraw && !state.network) { draw(); state.redraw=false; }
-  }
+  } else lastNetworkDraw=null;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

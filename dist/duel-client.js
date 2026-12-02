@@ -4,12 +4,11 @@ const OnlineDuel=(()=>{
   const realtime=document.documentElement.dataset.pvpTransport==="websocket";
   const storageKey=realtime?"emberline.realtime":"emberline.duel";
   const dialog=$("duel-dialog"), loader=$("match-loader");
-  const pingInterval=750, pingTimeout=3500, connectionTimeout=4500;
   const queue=[];
   let session=restore(), running=false, busy=false, timer, generation=0;
   let pending=null, sequence=0, misses=0, loadingArena=false;
   let latest=null, firstTick=0, lastNetwork=null;
-  let socket=null, socketReady=false, pushTimer, pingTimer, frameAck=0, hiddenAt=null;
+  let socket=null, socketReady=false, pushTimer, screenLag=0, screenLagUntil=0;
   $("duel-find").hidden=!realtime;
 
   function restore() {
@@ -143,14 +142,13 @@ const OnlineDuel=(()=>{
     message(error);
   }
   function transmit() {
-    if (!socketReady || socket?.readyState!==WebSocket.OPEN || socket.bufferedAmount>8192) return;
+    if (!socketReady) return;
     const playing=state?.phase==="playing" && !document.hidden;
-    socket.send(JSON.stringify({type:"input",seq:++sequence,input:currentInput(),
-      frameAck,actions:playing?queue.splice(0,8):[]}));
+    socket.input({type:"input",seq:++sequence,input:currentInput(),actions:playing?queue.splice(0,8):[]});
     if (!playing && state?.phase!=="paused") queue.length=0;
     if (state?.phase==="paused" && queue[0]?.kind==="stop") {
       queue.shift();
-      socket.send(JSON.stringify({type:"input",seq:++sequence,input:{},actions:[{kind:"stop"}]}));
+      socket.input({type:"input",seq:++sequence,input:{},actions:[{kind:"stop"}]});
     }
   }
   function reconnect(link,id) {
@@ -158,8 +156,8 @@ const OnlineDuel=(()=>{
     socket=null;
     socketReady=false;
     lastNetwork=null;
+    screenLagUntil=0;
     clearInterval(pushTimer);
-    clearInterval(pingTimer);
     link.close();
     if (state?.network) {
       clearInput();
@@ -174,54 +172,30 @@ const OnlineDuel=(()=>{
     if (!realtime) {sync(id);return;}
     if (id!==generation || !running || !session) return;
     const scheme=location.protocol==="https:"?"wss:":"ws:";
-    const link=new WebSocket(scheme+"//"+location.host+"/realtime");
-    socket=link;
-    let lastPacket=performance.now(), lastFrame=lastPacket, sentPingAt=null, nextPing=0;
     socketReady=false;
-    frameAck=0;
-    link.addEventListener("open",()=>{
-      if (link!==socket || id!==generation) {link.close();return;}
-      link.send(JSON.stringify({type:"attach",token:session.token,frameFlow:true}));
-    });
-    link.addEventListener("message",event=>{
+    const link=createDuelTransport({
+      url:scheme+"//"+location.host+"/realtime",token:session.token,visible:!document.hidden
+    },event=>{
       if (link!==socket || id!==generation) return;
-      const data=JSON.parse(event.data);
-      lastPacket=performance.now();
-      if (data.type==="invalid") {lostRoom(data.error);return;}
-      if (data.type==="pong") {
-        if (sentPingAt===null || data.nonce!==sentPingAt) return;
-        const elapsed=lastPacket-sentPingAt;
-        sentPingAt=null;
-        if (document.hidden) return;
-        if (elapsed>=pingTimeout) {reconnect(link,id);return;}
-        lastNetwork=Math.round(elapsed);
+      if (event.kind==="disconnect") {reconnect(link,id);return;}
+      if (event.kind==="latency") {
+        lastNetwork=event.latency;
+        if (state?.network) updateNetworkStatus();
         return;
       }
-      if (data.type!=="state") return;
-      lastFrame=lastPacket;
-      if (Number.isSafeInteger(data.frameId)) frameAck=data.frameId;
+      const {data}=event;
+      if (data.type==="invalid") {lostRoom(data.error);return;}
+      if (event.kind!=="state") return;
       if (!socketReady) {sequence=data.ack;socketReady=true;}
       if (data.status==="waiting" || lastNetwork!==null) misses=0;
       if (session.code!==data.code || session.automatic!==data.automatic)
         remember({...session,code:data.code,automatic:data.automatic});
-      render(data,id);
+      if (!document.hidden && state?.network) noteScreenDelay(performance.timeOrigin+performance.now()-event.receivedAt);
+      try {render(data,id);}
+      finally {link.consume();}
     });
-    link.addEventListener("close",()=>reconnect(link,id));
+    socket=link;
     pushTimer=setInterval(transmit,50);
-    pingTimer=setInterval(()=>{
-      if (document.hidden) {sentPingAt=null;return;}
-      const now=performance.now();
-      if (now-lastPacket>=connectionTimeout || (state?.network && now-lastFrame>=connectionTimeout) ||
-          (sentPingAt!==null && now-sentPingAt>=pingTimeout)) {
-        reconnect(link,id);
-        return;
-      }
-      if (sentPingAt===null && now>=nextPing && socketReady && link.readyState===WebSocket.OPEN && link.bufferedAmount<8192) {
-        sentPingAt=now;
-        nextPing=now+pingInterval;
-        link.send(JSON.stringify({type:"ping",nonce:now}));
-      }
-    },250);
   }
   function command(kind,fields={}) {
     if (!running || queue.length>=24) return;
@@ -229,16 +203,16 @@ const OnlineDuel=(()=>{
     queue.push({kind,...fields});
     if (realtime) transmit();
   }
-  function stop() {
+  function stop(leaving=false) {
     running=false;generation++;clearTimeout(timer);
-    clearInterval(pushTimer);clearInterval(pingTimer);
-    socket?.close();socket=null;socketReady=false;lastNetwork=null;
+    clearInterval(pushTimer);
+    socket?.close(leaving);socket=null;socketReady=false;lastNetwork=null;
+    screenLagUntil=0;
     queue.length=0;pending=null;sequence=0;latest=null;firstTick=0;loadingArena=false;
   }
   function leave() {
     const departing=session;
-    if (socketReady && socket?.readyState===WebSocket.OPEN) socket.send(JSON.stringify({type:"leave"}));
-    stop();
+    stop(true);
     remember(null);
     dialog.close();
     if (departing) void request("leave",departing).catch(()=>{});
@@ -319,6 +293,21 @@ const OnlineDuel=(()=>{
       unit.face=unit.fromFace+turn*blend;
     }
   }
+  function updateNetworkStatus() {
+    const indicator=$("network-status");
+    let label=lastNetwork===null?"연결 확인 중":(lastNetwork>=500?"연결 불안정":"온라인")+" · "+Math.round(lastNetwork)+" ms";
+    if (screenLagUntil>performance.now()) label+=" · 화면 "+screenLag+" ms";
+    if (indicator.textContent!==label) indicator.textContent=label;
+  }
+  function noteScreenDelay(delay) {
+    if (!(delay>=120)) return;
+    const now=performance.now();
+    if (screenLagUntil<=now || delay>screenLag) {
+      screenLag=Math.round(delay);
+      screenLagUntil=now+2000;
+      if (socketReady) updateNetworkStatus();
+    }
+  }
   function render(data,id) {
     if (data.status==="closed") {leave();room();message("닫힌 방입니다.");return;}
     if (data.status==="waiting") {waiting();return;}
@@ -327,7 +316,13 @@ const OnlineDuel=(()=>{
       startLoading(data,id);
       const seconds=Math.ceil(data.startsIn/1000);
       GameClient.progress(100-Math.min(85,seconds*26),seconds>0?"전장 입장까지 "+seconds+"초":"전장 입장");
-      if (loadingArena!=="ready" || data.startsIn>0) return;
+      if (loadingArena!=="ready") {
+        if (data.status==="ended") requestAnimationFrame(()=>{
+          if (id===generation && loadingArena==="ready") render(data,id);
+        });
+        return;
+      }
+      if (data.startsIn>0 && data.status!=="ended") return;
       state={network:true,phase:"playing",lanes:[1],units:[],camps:[],toasts:0};
       applyFrame(data.frame,data.seat);
       showBattleUI(DUEL_ARENA);
@@ -336,9 +331,7 @@ const OnlineDuel=(()=>{
       toast("결투의 다리 · 적 코어를 파괴하세요",3.4);
     } else if (firstTick!==data.frame.time || data.result) applyFrame(data.frame,data.seat);
     firstTick=data.frame.time;
-    const indicator=$("network-status");
-    const label=lastNetwork===null?"연결 확인 중":`${lastNetwork>=1000?"연결 불안정":"온라인"} · ${Math.round(lastNetwork)} ms`;
-    if (indicator.textContent!==label) indicator.textContent=label;
+    updateNetworkStatus();
     if (data.status==="ended" && data.result) {
       stop();remember(null);
       $("pause-dialog").close();
@@ -350,12 +343,8 @@ const OnlineDuel=(()=>{
     }
   }
   if (realtime) document.addEventListener("visibilitychange",()=>{
-    if (document.hidden) {
-      hiddenAt=performance.now();
-      return;
-    }
-    if (socket && hiddenAt!==null && performance.now()-hiddenAt>=pingTimeout) reconnect(socket,generation);
-    hiddenAt=null;
+    screenLagUntil=0;
+    socket?.visibility(!document.hidden);
   });
   $("duel-find").addEventListener("click",()=>enter("queue"));
   $("duel-create").addEventListener("click",()=>enter("create"));
@@ -368,5 +357,5 @@ const OnlineDuel=(()=>{
     catch {message("초대 코드 "+session.code+"을 친구에게 보내 주세요.");}
   });
   $("duel-resume").hidden=!session;
-  return {room,command,interpolate,leave};
+  return {room,command,interpolate,leave,noteScreenDelay};
 })();
