@@ -12,8 +12,7 @@
   --ember-glow:#eb7d374e;
 }
 .client-wallpaper::after {
-  background:radial-gradient(ellipse at 49% 65%,#a33d225c,transparent 64%),
-    linear-gradient(90deg,#1b1115ef 3%,#231519b3 40%,#17131926 75%,#2113168d),
+  background:linear-gradient(90deg,#1b1115ef 3%,#231519b3 40%,#17131926 75%,#2113168d),
     linear-gradient(0deg,#110e13f1,transparent 56%);
 }
 .game-client:not([data-page="home"]) .client-wallpaper::after { background:linear-gradient(112deg,#181217fa,#272024ef 61%,#41231bc7); }
