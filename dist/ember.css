@@ -93,16 +93,34 @@ dialog .dialog-panel,.shop { background:linear-gradient(139deg,#253441,#17212b 7
 @media (prefers-reduced-motion:reduce) { #start,#combat-call[data-urgent="true"].call-in { animation:none; } }
 
 /* Portraits share the same eye line across the HUD, cards and roster. */
-.portrait-0 { --portrait-art:url("assets/emberline-kael-portrait.webp"); }
-.portrait-1 { --portrait-art:url("assets/emberline-rien-portrait.webp"); }
-.portrait-2 { --portrait-art:url("assets/emberline-vern-portrait.webp"); }
-.portrait-3 { --portrait-art:url("assets/emberline-mora-portrait.webp"); }
-.portrait-4 { --portrait-art:url("assets/emberline-orin-portrait.webp"); }
+.portrait-0 {
+  --portrait-art:url("assets/emberline-kael-portrait.webp");
+  --portrait-detail:url("assets/emberline-kael-detail.webp");
+}
+.portrait-1 {
+  --portrait-art:url("assets/emberline-rien-portrait.webp");
+  --portrait-detail:url("assets/emberline-rien-detail.webp");
+}
+.portrait-2 {
+  --portrait-art:url("assets/emberline-vern-portrait.webp");
+  --portrait-detail:url("assets/emberline-vern-detail.webp");
+}
+.portrait-3 {
+  --portrait-art:url("assets/emberline-mora-portrait.webp");
+  --portrait-detail:url("assets/emberline-mora-detail.webp");
+}
+.portrait-4 {
+  --portrait-art:url("assets/emberline-orin-portrait.webp");
+  --portrait-detail:url("assets/emberline-orin-detail.webp");
+}
 :is(.portrait,.mini-portrait):is(.portrait-0,.portrait-1,.portrait-2,.portrait-3,.portrait-4) {
   background-image:var(--portrait-art); background-size:cover; background-position:center 32%;
 }
 .draft-portrait > .portrait {
-  background-size:cover; background-position:center 34%;
+  background-image:var(--portrait-detail); background-size:cover; background-position:center top;
+}
+@media (max-width:640px) and (orientation:portrait) {
+  .draft-portrait > .portrait { background-size:auto 340%; background-position:right top; }
 }
 .selection-page .hero-card { border-radius:7px; }
 .selection-page .hero-card .portrait { border-radius:5px; }
