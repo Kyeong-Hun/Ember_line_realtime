@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { sharedSimulation } from "../scripts/shared-simulation.mjs";
 import duelFrame from "../dist/duel-frame.js";
 import {
-  accountConfig, accountsEnabled, accountInitialized, accountStatus, checkAccounts, normalizeNickname,
+  accountConfig, accountsEnabled, accountStatus, checkAccounts, normalizeNickname,
   readProfile, saveDuel, saveNickname, signedInUid
 } from "./accounts.mjs";
 
@@ -280,7 +280,7 @@ async function roomRequest(req,res,action) {
 }
 
 async function requireAccount(req,res) {
-  if (!accountInitialized()) {
+  if (!accountsEnabled) {
     problem(res,503,"계정 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
     return null;
   }

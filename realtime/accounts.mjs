@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { applicationDefault, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
@@ -10,38 +11,39 @@ const webConfig = {
   appId: "1:1085686602618:web:cd2d1c01f49f35673114c3"
 };
 const render = process.env.RENDER === "true";
-const secretPath = "/etc/secrets/firebase-service-account.json";
-const credentials = process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim() ||
-  (render && existsSync(secretPath) ? secretPath : "");
+const configuredPath = process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
+const renderPaths = [
+  "/etc/secrets/firebase-service-account.json",
+  fileURLToPath(new URL("../firebase-service-account.json",import.meta.url))
+];
+const credentials = [configuredPath,...(render?renderPaths:[])].find(path=>path && existsSync(path));
 const emulator = !render && Boolean(process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.FIRESTORE_EMULATOR_HOST);
-export const accountsEnabled = Boolean(credentials || render || emulator);
-export const accountConfig = accountsEnabled ? webConfig : null;
 
 let auth, db;
-export let accountStatus = accountsEnabled ? "unavailable" : "disabled";
+export let accountStatus = (render || configuredPath) && !credentials ? "missing-secret-file" : "disabled";
 
-if (accountsEnabled) {
+if (credentials || emulator) {
   try {
     if (render && (process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIRESTORE_EMULATOR_HOST)) {
       throw new Error("Production requires Firebase services");
     }
     if (credentials) process.env.GOOGLE_APPLICATION_CREDENTIALS = credentials;
-    if (!emulator && !existsSync(credentials)) throw new Error("Service account file missing");
     const app = initializeApp({ projectId:webConfig.projectId, credential:applicationDefault() });
     auth = getAuth(app);
     db = getFirestore(app);
     accountStatus = "checking";
-  } catch {
-    console.error("Firebase account initialization failed");
+  } catch (error) {
+    accountStatus = "unavailable";
+    console.error("Firebase account initialization failed:",error.code ?? error.name);
   }
 }
+export const accountsEnabled = Boolean(auth && db);
+export const accountConfig = accountsEnabled ? webConfig : null;
 
 export const normalizeNickname = value => {
   const name = typeof value === "string" ? value.normalize("NFKC").trim() : "";
   return /^[\p{L}\p{N}_]{2,16}$/u.test(name) ? name : null;
 };
-
-export function accountInitialized() {return Boolean(auth && db);}
 
 export async function signedInUid(req) {
   const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
