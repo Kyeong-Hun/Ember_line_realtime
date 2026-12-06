@@ -54,14 +54,18 @@ const GameClient=(()=>{
     $("draft-range").textContent=HEROES[selection].range;
     $("draft-damage").textContent=HEROES[selection].damage;
   }
+  function recordKey() {
+    return CloudAccount.mode()==="local"?"emberline.recent-match":"emberline.recent-practice";
+  }
   function showRecord() {
     let record=null;
-    try {record=JSON.parse(localStorage.getItem("emberline.recent-match"));} catch {}
+    try {record=JSON.parse(localStorage.getItem(recordKey()));} catch {}
     $("home-record").hidden=!record;
     if (record) $("home-record-value").textContent=(record.victory===null?"무승부":record.victory?"승리":"패배")+" · "+record.arena+" · "+record.duration;
   }
   function recordMatch(victory,arena,duration) {
-    try {localStorage.setItem("emberline.recent-match",JSON.stringify({victory,arena,duration}));} catch {}
+    if (state?.network && CloudAccount.mode()!=="local") return;
+    try {localStorage.setItem(recordKey(),JSON.stringify({victory,arena,duration}));} catch {}
   }
   function progress(value,message) {
     $("match-progress").value=value;
@@ -159,6 +163,7 @@ const GameClient=(()=>{
   $("again").addEventListener("click",()=>goLobby("heroes"));
   settings();
   showRecord();
+  CloudAccount.observe(showRecord);
   async function connect() {
     $("boot-progress").value=28;
     const start=performance.now();

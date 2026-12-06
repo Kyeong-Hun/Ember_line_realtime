@@ -5,7 +5,7 @@ const OnlineDuel=(()=>{
   const storageKey=realtime?"emberline.realtime":"emberline.duel";
   const dialog=$("duel-dialog"), loader=$("match-loader");
   const queue=[];
-  let session=restore(), running=false, busy=false, timer, generation=0;
+  let session=null, running=false, busy=false, timer, generation=0;
   let pending=null, sequence=0, misses=0, loadingArena=false;
   let latest=null, firstTick=0, lastNetwork=null;
   let socket=null, socketReady=false, pushTimer, screenLag=0, screenLagUntil=0;
@@ -14,7 +14,7 @@ const OnlineDuel=(()=>{
   function restore() {
     try {
       const value=JSON.parse(sessionStorage.getItem(storageKey));
-      return value?.code&&value?.token?value:null;
+      return value?.code && value?.token && (value.uid??null)===CloudAccount.uid() ? value : null;
     } catch { return null; }
   }
   function remember(value) {
@@ -28,7 +28,8 @@ const OnlineDuel=(()=>{
   const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,"0")).join("");
   function message(text) { $("duel-message").textContent=text; }
   async function request(action,body) {
-    const response=await fetch("/api/duel/"+action,{method:"POST",headers:{"content-type":"application/json"},
+    const auth=action!=="leave" && realtime ? await CloudAccount.headers() : {};
+    const response=await fetch("/api/duel/"+action,{method:"POST",headers:{"content-type":"application/json",...auth},
       body:JSON.stringify(body),signal:AbortSignal.timeout(4600),keepalive:action==="leave"});
     const data=await response.json().catch(()=>({}));
     if (!response.ok || !data.status) {
@@ -49,6 +50,7 @@ const OnlineDuel=(()=>{
   }
   function room() {
     if (session) {resumeRoom();return;}
+    $("duel-account-resume").hidden=CloudAccount.mode()!=="cloud";
     $("duel-hero").textContent=HEROES[selection].name+" · 결투의 다리";
     $("duel-entry").hidden=false;
     $("duel-wait").hidden=true;
@@ -71,24 +73,31 @@ const OnlineDuel=(()=>{
   let attempt=null;
   async function enter(action) {
     if (busy || running) return;
-    const code=$("duel-code").value.toUpperCase().trim();
+    const mode=CloudAccount.mode();
+    if (mode!=="local" && !CloudAccount.uid()) {
+      dialog.close();
+      PlayerProfile.open();
+      return;
+    }
+    const uid=CloudAccount.uid();
+    const code=action==="join" ? $("duel-code").value.toUpperCase().trim() : "";
     if (action==="join" && !/^[2-9A-HJ-NP-Z]{6}$/.test(code)) {message("초대 코드 6자리를 입력해 주세요.");return;}
     busy=true;
     const id=++generation;
     const pick=selection;
-    if (attempt?.action!==action || attempt.code!==code || attempt.pick!==pick) {
-      attempt={action,code,pick,token:token()};
+    if (attempt?.action!==action || attempt.code!==code || attempt.pick!==pick || attempt.uid!==uid) {
+      attempt={action,code,pick,uid,token:token()};
     }
     const seat=attempt;
-    message(action==="queue"?"매칭 대기열에 참가하는 중":action==="create"?"대기실을 여는 중":"대기실에 참가하는 중");
+    message(action==="resume"?"계정의 대전에 연결하는 중":action==="queue"?"매칭 대기열에 참가하는 중":action==="create"?"대기실을 여는 중":"대기실에 참가하는 중");
     try {
       const data=await request(action,{token:seat.token,pick,code,nickname:PlayerProfile.nickname()});
-      if (generation!==id) {
-        void request("leave",{token:seat.token,code:data.code}).catch(()=>{});
+      if (generation!==id || uid!==CloudAccount.uid()) {
+        if (action!=="resume") void request("leave",{token:seat.token,code:data.code}).catch(()=>{});
         return;
       }
       attempt=null;
-      remember({code:data.code,token:seat.token,pick,automatic:data.automatic});
+      remember({code:data.code,token:seat.token,pick:data.picks[data.seat],uid,automatic:data.automatic});
       sequence=data.ack;
       misses=0;
       running=true;
@@ -356,12 +365,29 @@ const OnlineDuel=(()=>{
   $("duel-create").addEventListener("click",()=>enter("create"));
   $("duel-join").addEventListener("submit",event=>{event.preventDefault();enter("join");});
   $("duel-resume").addEventListener("click",resumeRoom);
+  $("duel-account-resume").addEventListener("click",()=>enter("resume"));
   $("duel-close").addEventListener("click",leave);
   dialog.addEventListener("cancel",event=>{event.preventDefault();leave();});
   $("duel-copy").addEventListener("click",async()=>{
     try {await navigator.clipboard.writeText(session.code);message("방 코드를 복사했습니다.");}
     catch {message("초대 코드 "+session.code+"을 친구에게 보내 주세요.");}
   });
-  $("duel-resume").hidden=!session;
+  function updateAccount() {
+    const mode=CloudAccount.mode(), uid=CloudAccount.uid();
+    if (mode==="loading" || mode==="error") return;
+    if (session && session.uid!==uid) {
+      stop();
+      remember(null);
+      if (state?.network || !loader.hidden) {
+        loader.hidden=true;
+        goLobby("modes");
+      }
+    }
+    if (mode==="local" || uid) session=restore();
+    $("duel-resume").hidden=!session;
+    $("duel-account-resume").hidden=mode!=="cloud";
+  }
+  CloudAccount.observe(updateAccount);
+  updateAccount();
   return {room,command,interpolate,leave,noteScreenDelay};
 })();

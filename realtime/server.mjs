@@ -1,15 +1,19 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { sharedSimulation } from "../scripts/shared-simulation.mjs";
 import duelFrame from "../dist/duel-frame.js";
+import {
+  accountConfig, accountsEnabled, accountInitialized, accountStatus, checkAccounts, normalizeNickname,
+  readProfile, saveDuel, saveNickname, signedInUid
+} from "./accounts.mjs";
 
 const simulation = await sharedSimulation();
 const {
-  HEROES, createMatch, tickMatch, viewOfMatch, acceptInput
+  HEROES, createMatch, tickMatch, viewOfMatch, acceptInput, matchMvp
 } = await import("data:text/javascript;base64," + Buffer.from(simulation +
-  "\nexport {HEROES,createMatch,tickMatch,viewOfMatch,acceptInput};").toString("base64"));
+  "\nexport {HEROES,createMatch,tickMatch,viewOfMatch,acceptInput,matchMvp};").toString("base64"));
 
 const STEP = 25;
 const ROOM_TTL = 15 * 60_000;
@@ -24,6 +28,7 @@ const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const publicOrigin = process.env.EMBERLINE_PUBLIC_ORIGIN;
 const rooms = new Map();
 const seats = new Map();
+const activeAccounts = new Map();
 const queue = new Set();
 
 const stopInput = player => { player.input = {x:0,y:0,hold:null}; player.actions.length = 0; };
@@ -46,6 +51,7 @@ function place(player,room,seat) {
   player.room = room;
   player.seat = seat;
   seats.set(player.proof,player);
+  if (player.uid) activeAccounts.set(player.uid,player);
 }
 
 function begin(room, guest, now) {
@@ -54,6 +60,7 @@ function begin(room, guest, now) {
   room.status = "live";
   room.startsAt = now+3000;
   room.lastStep = room.startsAt;
+  room.matchId = randomUUID();
   room.match = createMatch(room.players.map(player=>player.pick));
   for (const [seat,player] of room.players.entries()) room.match.heroes[seat].nickname=player.nickname;
   queue.delete(room.players[0]);
@@ -106,7 +113,30 @@ function finish(room,winner,reason) {
   room.result = room.match.result = {winner,reason};
   room.match.phase = "ended";
   room.expires = Date.now()+FINISHED_TTL;
-  broadcast(room,Date.now());
+  const finishedAt=Date.now();
+  broadcast(room,finishedAt);
+  const best=winner===null?null:matchMvp(room.match.heroes,winner);
+  const results=room.players.flatMap((player,seat)=>{
+    activeAccounts.delete(player.uid);
+    if (!player.uid) return [];
+    const hero=room.match.heroes[seat];
+    const {kills,deaths,assists}=hero.stats;
+    return [{
+      uid:player.uid, finishedAt, reason, hero:player.pick, kda:[kills,deaths,assists],
+      outcome:winner===null?"draw":winner===seat?"win":"loss",
+      mvp:best?.id===hero.id
+    }];
+  });
+  if (results.length) void persistResult(room.matchId,results);
+}
+
+async function persistResult(matchId,results) {
+  for (const delay of [0,1000,4000]) {
+    if (delay) await new Promise(resolve=>setTimeout(resolve,delay));
+    try { await saveDuel(matchId,results);return; }
+    catch { /* The match ID makes each retry idempotent. */ }
+  }
+  console.error("Could not save match",matchId);
 }
 
 function remove(room) {
@@ -115,6 +145,7 @@ function remove(room) {
     queue.delete(player);
     if (player.room!==room) continue;
     seats.delete(player.proof);
+    if (activeAccounts.get(player.uid)===player) activeAccounts.delete(player.uid);
     player.socket?.close(1000,"Room closed");
   }
 }
@@ -198,18 +229,41 @@ async function roomRequest(req,res,action) {
   const message = await readMessage(req);
   const key = proof(message?.token);
   if (!key) return problem(res,400,"접속 정보가 올바르지 않습니다.");
-  const now = Date.now();
   const previous = seats.get(key);
   if (action==="leave") {
     if (previous?.room.status==="live") finish(previous.room,1-previous.seat,"left");
     else if (previous?.room.status==="waiting") remove(previous.room);
     return json(res,200,{status:"closed"});
   }
-  if (previous) return json(res,200,stateFor(previous,now));
+  const uid=accountsEnabled ? await requireAccount(req,res) : null;
+  if (accountsEnabled && !uid) return;
+  if (action==="resume") {
+    const player=activeAccounts.get(uid);
+    if (!player) return problem(res,404,"이어할 대전이 없습니다.");
+    if (player.proof!==key) {
+      if (seats.has(key)) return problem(res,409,"다시 접속해 주세요.");
+      seats.delete(player.proof);
+      player.proof=key;
+      seats.set(key,player);
+      send(player.socket,{type:"invalid",error:"같은 계정으로 다른 기기에서 대전을 이어서 시작했습니다."});
+      player.socket?.close(4001,"Replaced");
+      player.socket=null;
+      stopInput(player);
+    }
+    player.seen=Date.now();
+    return json(res,200,stateFor(player,player.seen));
+  }
   if (!HEROES[message.pick] || !Number.isInteger(message.pick)) return problem(res,400,"영웅을 먼저 선택해 주세요.");
-  const name=typeof message.nickname==="string"?message.nickname.normalize("NFKC").trim():"";
-  const nickname=/^[\p{L}\p{N}_]{2,16}$/u.test(name)?name:undefined;
-  const player = {proof:key,pick:message.pick,nickname,seen:now,seq:0,input:{x:0,y:0,hold:null},actions:[],socket:null};
+  const nickname=uid ? (await readProfile(uid)).nickname : normalizeNickname(message.nickname);
+  if (uid && !nickname) return problem(res,422,"내 프로필에서 먼저 닉네임을 저장해 주세요.");
+  const now=Date.now();
+  const existing=seats.get(key);
+  if (existing) {
+    if (existing.uid!==uid) return problem(res,409,"다시 접속해 주세요.");
+    return json(res,200,stateFor(existing,now));
+  }
+  if (activeAccounts.has(uid)) return problem(res,409,"이 계정은 이미 대전에 참가 중입니다. ‘대전 이어하기’를 눌러 주세요.");
+  const player = {uid,proof:key,pick:message.pick,nickname:nickname??undefined,seen:now,seq:0,input:{x:0,y:0,hold:null},actions:[],socket:null};
   if (action==="join") {
     const room = typeof message.code==="string" ? rooms.get(message.code) : null;
     if (!room || room.automatic) return problem(res,404,"방 코드가 올바르지 않습니다.");
@@ -225,12 +279,37 @@ async function roomRequest(req,res,action) {
   return json(res,200,stateFor(player,now));
 }
 
+async function requireAccount(req,res) {
+  if (!accountInitialized()) {
+    problem(res,503,"계정 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    return null;
+  }
+  const uid=await signedInUid(req);
+  if (!uid) problem(res,401,"내 프로필에서 Google 계정으로 로그인해 주세요.");
+  return uid;
+}
+
+async function profileRequest(req,res) {
+  if (req.method==="POST" && !sameOrigin(req)) return problem(res,403,"게임 주소를 통해 접속해 주세요.");
+  const uid=await requireAccount(req,res);
+  if (!uid) return;
+  if (req.method==="POST") {
+    if (!req.headers["content-type"]?.startsWith("application/json")) return problem(res,415,"요청 형식이 올바르지 않습니다.");
+    const nickname=normalizeNickname((await readMessage(req))?.nickname);
+    if (!nickname) return problem(res,400,"한글·문자·숫자·밑줄로 2~16자까지 입력하세요.");
+    await saveNickname(uid,nickname);
+  }
+  return json(res,200,await readProfile(uid));
+}
+
 const app = createServer(async(req,res)=>{
   const path = new URL(req.url,"http://localhost").pathname;
   try {
-    if (path==="/healthz" && req.method==="GET") return json(res,200,{status:"ok", transport:"websocket", updateHz:40});
+    if (path==="/healthz" && req.method==="GET") return json(res,200,{status:"ok", transport:"websocket", updateHz:40,accounts:accountStatus});
+    if (path==="/api/account/config" && req.method==="GET") return json(res,200,{config:accountConfig});
+    if (path==="/api/account/profile" && ["GET","POST"].includes(req.method)) return await profileRequest(req,res);
     const action = path.startsWith("/api/duel/") ? path.slice(10) : "";
-    if (req.method==="POST" && ["create","join","queue","leave"].includes(action)) return await roomRequest(req,res,action);
+    if (req.method==="POST" && ["create","join","queue","leave","resume"].includes(action)) return await roomRequest(req,res,action);
     if (req.method!=="GET" && req.method!=="HEAD") return problem(res,404,"주소를 찾을 수 없습니다.");
     const asset = path==="/" ? "index.html" : path.slice(1);
     if (!/^(?:[a-z0-9-]+\.(?:html|css|js)|assets\/[a-z0-9-]+\.(?:webp|png|jpg|svg|mp3))$/.test(asset))
@@ -257,8 +336,8 @@ const app = createServer(async(req,res)=>{
     res.end(req.method==="HEAD"?undefined:content);
   } catch (error) {
     if (error.code==="ENOENT") return problem(res,404,"주소를 찾을 수 없습니다.");
-    console.error(error);
-    if (!res.headersSent) problem(res,500,"경기 서버 오류가 발생했습니다.");
+    console.error("Request failed:",error.code ?? error.name);
+    if (!res.headersSent) problem(res,500,"서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
     else res.destroy();
   }
 });
@@ -344,4 +423,7 @@ const heartbeat=setInterval(()=>{
 heartbeat.unref();
 
 const port=Number(process.env.PORT)||4173;
-app.listen(port,process.env.HOST||"0.0.0.0",()=>console.log("EMBERLINE WebSocket server ready on port "+port));
+app.listen(port,process.env.HOST||"0.0.0.0",()=>{
+  console.log("EMBERLINE WebSocket server ready on port "+port);
+  checkAccounts();
+});

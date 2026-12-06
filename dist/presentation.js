@@ -3,54 +3,135 @@
 const PlayerProfile=(()=>{
   const dialog=$("profile-dialog"), field=$("profile-nickname"), message=$("profile-message");
   const key="emberline.handle", historyKey="emberline.device-duels";
-  let name=read(key,null), history=read(historyKey,[]);
+  let localName=read(key,null), history=read(historyKey,[]);
+  let cloud=null, saving=false, signingIn=false, revision=0;
   function read(storageKey,fallback) {
     try {return JSON.parse(localStorage.getItem(storageKey))??fallback;} catch {return fallback;}
   }
   function write(storageKey,value) {
     try {localStorage.setItem(storageKey,JSON.stringify(value));} catch {}
   }
-  function updateBadge() {$("profile-badge").textContent=name||"내 프로필";}
-  function show() {
-    field.value=name||"";
-    message.textContent="";
-    const totals=$("profile-totals");
-    const values=[["대전",history.length],["승리",history.filter(item=>item.outcome==="win").length],
-      ["MVP",history.filter(item=>item.mvp).length]];
-    totals.replaceChildren(...values.map(([label,value])=>{
+  function nickname() {return CloudAccount.mode()==="local"?localName:cloud?.nickname;}
+  function render() {
+    const mode=CloudAccount.mode(), local=mode==="local", signedIn=Boolean(CloudAccount.uid());
+    $("profile-badge").textContent=nickname()||"내 프로필";
+    $("profile-origin").textContent=local?"이 브라우저에 저장되는 프로필":
+      signedIn?"Firebase 계정 · 기기 간 동기화":
+      mode==="loading"?"계정 서버에 연결하는 중":
+      mode==="error"?"계정 서버에 연결할 수 없습니다.":"Google로 로그인해 닉네임과 전적을 저장하세요.";
+    $("profile-account").hidden=local;
+    $("profile-login").hidden=signedIn || mode==="loading";
+    $("profile-login").textContent=mode==="error"?"다시 연결":"Google로 로그인";
+    $("profile-login").disabled=signingIn;
+    $("profile-logout").hidden=!signedIn;
+    $("profile-form").hidden=!local && !signedIn;
+    $("profile-save").disabled=saving;
+    $("profile-history").hidden=!local && !signedIn;
+    const recent=local?history:cloud?.recent??[];
+    const {matches,wins,mvps}=local?{
+      matches:history.length,wins:history.filter(item=>item.outcome==="win").length,
+      mvps:history.filter(item=>item.mvp).length
+    }:cloud?.totals??{};
+    const values=[["대전",matches],["승리",wins],["MVP",mvps]];
+    $("profile-totals").replaceChildren(...values.map(([label,value])=>{
       const cell=document.createElement("div"), title=document.createElement("dt"), number=document.createElement("dd");
-      title.textContent=label;number.textContent=value;cell.append(title,number);return cell;
+      title.textContent=label;number.textContent=value??"—";cell.append(title,number);return cell;
     }));
-    $("profile-recent").replaceChildren(...history.slice(0,6).map(item=>{
+    $("profile-recent").replaceChildren(...recent.slice(0,6).map(item=>{
       const row=document.createElement("li"), badge=document.createElement("b"), score=document.createElement("span");
       badge.dataset.outcome=item.outcome;
       badge.textContent={win:"승리",loss:"패배",draw:"무승부"}[item.outcome];
       score.textContent=item.kda.join(" / ")+(item.mvp?" · MVP":"");
       row.append(badge,score);return row;
     }));
-    $("profile-ai").textContent=history.length?"이 기기의 최근 30경기 기준":"이 기기에 저장된 친구 대전 기록이 없어요.";
-    dialog.showModal();
+    $("profile-ai").hidden=!local && !signedIn;
+    $("profile-ai").textContent=local?(recent.length?"이 기기의 최근 30경기 기준":"이 기기에 저장된 친구 대전 기록이 없어요."):
+      !cloud?"전적을 확인하는 중":recent.length?"최근 온라인 대전":"저장된 온라인 대전 기록이 없어요.";
+  }
+  async function refresh() {
+    const uid=CloudAccount.uid(), current=++revision;
+    if (!uid) return;
+    try {
+      const next=await CloudAccount.profile();
+      if (uid!==CloudAccount.uid() || current!==revision) return;
+      cloud=next;
+      if (field.value==="" && cloud.nickname) field.value=cloud.nickname;
+      render();
+    } catch (error) {
+      if (current===revision) message.textContent=error.message;
+    }
+  }
+  function open() {
+    field.value=nickname()||"";
+    message.textContent="";
+    render();
+    if (!dialog.open) dialog.showModal();
+    if (!saving) void refresh();
   }
   function record(victory,player,mvp) {
+    if (CloudAccount.mode()!=="local") return;
     const {kills,deaths,assists}=player.stats;
     const outcome=victory===null?"draw":victory?"win":"loss";
     history=[{outcome,kda:[kills,deaths,assists],mvp:mvp?.id===player.id},...history].slice(0,30);
     write(historyKey,history);
   }
-  $("profile-origin").textContent="이 브라우저에 저장되는 프로필";
-  $("profile-open").addEventListener("click",show);
+  CloudAccount.observe(()=>{
+    revision++;
+    cloud=null;
+    field.value=nickname()||"";
+    message.textContent="";
+    render();
+    void refresh();
+  });
+  $("profile-open").addEventListener("click",open);
   $("profile-close").addEventListener("click",()=>dialog.close());
-  $("profile-form").addEventListener("submit",event=>{
+  $("profile-login").addEventListener("click",async()=>{
+    if (CloudAccount.mode()==="error") {CloudAccount.retry();return;}
+    signingIn=true;
+    message.textContent="";
+    render();
+    try {await CloudAccount.signIn();}
+    catch (error) {
+      const messages={
+        "auth/popup-blocked":"브라우저에서 이 사이트의 팝업을 허용하고 다시 눌러 주세요.",
+        "auth/unauthorized-domain":"Firebase Authentication 승인 도메인에 게임 주소를 추가해 주세요.",
+        "auth/popup-closed-by-user":"로그인 창이 닫혔습니다. 다시 시도할 수 있어요."
+      };
+      message.textContent=messages[error.code]||"Google 로그인에 실패했습니다. 다시 시도해 주세요.";
+    } finally {signingIn=false;render();}
+  });
+  $("profile-logout").addEventListener("click",async()=>{
+    try {await CloudAccount.signOut();}
+    catch {message.textContent="로그아웃에 실패했습니다. 다시 시도해 주세요.";}
+  });
+  $("profile-form").addEventListener("submit",async event=>{
     event.preventDefault();
+    if (saving) return;
     const next=field.value.normalize("NFKC").trim();
     if (!/^[\p{L}\p{N}_]{2,16}$/u.test(next)) {message.textContent="한글·문자·숫자·밑줄로 2~16자까지 입력하세요.";return;}
-    name=next;
-    write(key,name);
-    updateBadge();
+    if (CloudAccount.mode()==="local") {
+      localName=next;
+      write(key,localName);
+    } else {
+      const uid=CloudAccount.uid();
+      const current=++revision;
+      saving=true;
+      render();
+      try {
+        const saved=await CloudAccount.profile(next);
+        if (uid!==CloudAccount.uid() || current!==revision) return;
+        cloud=saved;
+      } catch (error) {
+        if (current===revision) message.textContent=error.message;
+        return;
+      } finally {saving=false;render();}
+    }
+    field.value=next;
     message.textContent="닉네임을 저장했어요.";
+    render();
   });
-  updateBadge();
-  return {nickname:()=>name,record};
+  render();
+  return {nickname,record,open};
 })();
 
 const GameAudio=(()=>{

@@ -99,3 +99,7 @@
 @media (prefers-reduced-motion:reduce) {
   .call-in,.result-reveal,#end-dialog[open] .result-intro,#end-dialog[open] .result-seal { animation:none; }
 }
+
+.profile-account:not([hidden]) { display:flex; gap:8px; margin:12px 0; }
+.profile-account button { min-height:44px; }
+#duel-account-resume { min-height:44px; }

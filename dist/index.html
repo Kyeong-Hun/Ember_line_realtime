@@ -12,18 +12,19 @@
   <link rel="stylesheet" href="sigils.css?v=frontier10">
   <link rel="stylesheet" href="client.css?v=frontier10">
   <link rel="stylesheet" href="frontier.css?v=frontier10-tablet2">
-  <link rel="stylesheet" href="presentation.css?v=frontier10-ember">
+  <link rel="stylesheet" href="presentation.css?v=frontier10-account">
   <link rel="stylesheet" href="ember.css?v=frontier10-ember2">
   <script defer src="basin.js?v=frontier10"></script>
   <script defer src="navigation.js?v=frontier10"></script>
   <script defer src="arena-3d.js?v=frontier10"></script>
   <script defer src="equipment.js?v=frontier10"></script>
   <script defer src="game.js?v=frontier10-ember"></script>
-  <script defer src="presentation.js?v=frontier10-ember"></script>
-  <script defer src="client.js?v=frontier10-ember"></script>
+  <script defer src="account.js?v=frontier10-account"></script>
+  <script defer src="presentation.js?v=frontier10-account"></script>
+  <script defer src="client.js?v=frontier10-account"></script>
   <script defer src="duel-frame.js?v=frontier10-link3"></script>
   <script defer src="duel-link.js?v=frontier10-link3"></script>
-  <script defer src="duel-client.js?v=frontier10-ember"></script>
+  <script defer src="duel-client.js?v=frontier10-account"></script>
 </head>
 <body>
   <div id="boot-screen" class="transition-screen boot-screen" role="status" aria-labelledby="boot-label">
@@ -272,6 +273,7 @@
       <div id="duel-entry">
         <button id="duel-find" class="primary" type="button" hidden>1대1 자동 매칭</button>
         <button id="duel-create" class="primary" type="button">새 방 만들기 <span>→</span></button>
+        <button id="duel-account-resume" class="secondary" type="button" hidden>대전 이어하기</button>
         <form id="duel-join">
           <label for="duel-code">초대 코드</label>
           <div class="duel-code-row"><input id="duel-code" type="text" maxlength="6" placeholder="6자리 코드" autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -302,13 +304,17 @@
     <div class="dialog-panel">
       <button id="profile-close" class="dialog-close" type="button" aria-label="프로필 닫기">×</button>
       <div class="profile-heading"><i aria-hidden="true">◈</i><div><h2 id="profile-title">내 프로필</h2><p id="profile-origin"></p></div></div>
+      <div id="profile-account" class="profile-account" hidden>
+        <button id="profile-login" type="button" class="primary">Google로 로그인</button>
+        <button id="profile-logout" type="button" class="secondary" hidden>로그아웃</button>
+      </div>
       <form id="profile-form">
         <label for="profile-nickname">게임 닉네임</label>
         <div class="profile-form-line"><input id="profile-nickname" maxlength="16" autocomplete="off" spellcheck="false" required>
           <button id="profile-save" type="submit" class="primary">저장</button></div>
-        <p id="profile-message" role="status"></p>
       </form>
-      <section class="profile-history" aria-label="친구 대전 전적">
+      <p id="profile-message" role="status"></p>
+      <section id="profile-history" class="profile-history" aria-label="친구 대전 전적">
         <h3>친구 대전 전적</h3><dl id="profile-totals"></dl><ol id="profile-recent"></ol>
       </section>
       <p id="profile-ai"></p>
