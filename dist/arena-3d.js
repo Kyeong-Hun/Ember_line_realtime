@@ -262,16 +262,25 @@ const Arena3D = (() => {
     }
     let seed=156973;
     const rnd=()=>{seed=(seed*16807)%2147483647; return seed/2147483647;};
+    const grass=currentArena.id==="frost"?["#3c665a","#719886","#b5c9ac"]:
+      currentArena.id==="gorge"?["#345144","#63775a","#a1a773"]:["#2b5342","#59865f","#aac27d"];
     for (const zone of BRUSHES) {
       add(zone.x,zone.y,(out)=>{
-        for (let i=0;i<51;i++) {
-          const angle=rnd()*TAU,d=Math.sqrt(rnd())*.92;
+        for (let i=0;i<65;i++) {
+          const angle=i*2.399963, d=Math.sqrt((i+.5)/65)*.90;
           const x=zone.x+Math.cos(angle)*d*zone.rx,z=zone.y+Math.sin(angle)*d*zone.ry;
-          const size=6+rnd()*12;
-          const color=i%3===0?"#71865a":i%3===1?"#536f4e":"#46664e";
-          const tip=[x+Math.sin(i)*7,size,z+Math.cos(i)*4];
-          tri(out,[x-4,0,z],tip,[x+4,0,z],color,.17);
-          tri(out,[x+4,0,z],tip,[x-4,0,z],color,.17);
+          if (i%6===0) fern(out,x,z,.88+rnd()*.62,angle);
+          for (let leaf=0;leaf<4;leaf++) {
+            const direction=angle+leaf*1.93;
+            const dx=Math.cos(direction),dz=Math.sin(direction);
+            const h=10+rnd()*14+d*9, spread=5+rnd()*6;
+            const left=[x-dz*1.9,1,z+dx*1.9],right=[x+dz*1.9,1,z-dx*1.9];
+            const rib=[x+dx*spread*.62,h*.68,z+dz*spread*.62];
+            const blade=[x+dx*spread,h,z+dz*spread];
+            tri(out,left,right,rib,grass[0],.06);
+            tri(out,left,rib,blade,grass[leaf%3===0?2:1],.16);
+            tri(out,rib,right,blade,grass[1],.11);
+          }
         }
       },true);
     }
@@ -756,7 +765,7 @@ const Arena3D = (() => {
       const deck=Landscape.surfaceAt(unit.x,unit.y)==="bridge"?6:0;
       return {...sprite,x:unit.x,z:unit.y,sx:unit.x+sprite.sx,sy:unit.y*PITCH_SIN-deck*PITCH_COS+sprite.sy};
     }
-    const masonry=new WeakMap();
+    const masonry=new Map();
     const scenery=makeScenery(bases,teams).map(object=>rasterize(object));
     const floor=scenery.filter((object)=>object.floor);
     const obstacles=scenery.filter((object)=>!object.floor);
@@ -781,12 +790,13 @@ const Arena3D = (() => {
         for (const unit of scene.units) {
           if (!visible(unit,125)) continue;
           if (unit.hp>0 && (unit.kind==="tower" || unit.kind==="core")) {
-            if (!masonry.has(unit)) {
+            const key=unit.id ?? unit;
+            if (!masonry.has(key)) {
               const vertices=[];
               towerMasonry(vertices,unit,teams[unit.team]);
-              masonry.set(unit,rasterize({x:unit.x,z:unit.y,vertices}));
+              masonry.set(key,rasterize({x:unit.x,z:unit.y,vertices}));
             }
-            objects.push(masonry.get(unit));
+            objects.push(masonry.get(key));
             add(unit.x,unit.y,(out)=>tower(out,unit,scene.time,teams[unit.team],protectedCore(unit),true),unit.y+.01);
           } else if ((unit.kind==="hero" || unit.kind==="minion") && unit.hp>0) {
             objects.push(actorSprite(unit));

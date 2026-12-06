@@ -168,6 +168,6 @@ const DUEL_ARENA={
   bridges:BASELINE.bridges.filter(bridge=>bridge.y===1168),
   fords:[],camps:[],
   rocks:BASELINE.rocks.filter(rock=>rock.y<1035||rock.y>1350),
-  brushes:BASELINE.brushes.filter(zone=>zone.y>980&&zone.y<1375),
+  brushes:brushRows([[1385,1022,96,39],[1470,1262,101,44],[2125,1101,101,44],[2210,1340,96,39]]),
   bounds:{left:610,right:2910,top:975,bottom:1430}
 };

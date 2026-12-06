@@ -127,7 +127,7 @@ body { background:var(--client-bg); }
 .map-page .arena-card { background:#12202b; }
 
 .transition-screen { position:fixed; inset:0; z-index:20; display:grid; place-items:center; overflow:auto;
-  background:#0b141c url('assets/emberline-client.webp') center/cover no-repeat; }
+  background:#202e3b url('assets/emberline-client.webp') center/cover no-repeat; background-blend-mode:luminosity; }
 .transition-shade { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 41%,#111b22a0,#0b1420f0 67%,#080f17); pointer-events:none; }
 .transition-screen.leave { animation:bootLeave .42s ease-in both; pointer-events:none; }
 @keyframes bootLeave { to {opacity:0;visibility:hidden} }
@@ -148,7 +148,7 @@ body { background:var(--client-bg); }
 .transition-screen progress::-moz-progress-bar { background:linear-gradient(90deg,#ad794d,#ffe1a2); }
 .match-loader { display:flex; justify-content:center; flex-direction:column; gap:clamp(14px,4dvh,37px); padding:14px max(18px,env(safe-area-inset-right)) 14px max(18px,env(safe-area-inset-left)); }
 .match-loader[data-arena="frost"] .transition-shade { background:radial-gradient(ellipse at 50% 43%,#223e52a9,#080f1cf8 76%); }
-.match-loader[data-arena="gorge"] .transition-shade { background:radial-gradient(ellipse at 50% 43%,#59372fa5,#100e16f8 76%); }
+.match-loader[data-arena="gorge"] .transition-shade { background:radial-gradient(ellipse at 50% 43%,#1e293cc2,#0e151ff8 76%); }
 .load-layout,.load-progress { position:relative; width:min(100%,975px); }
 .load-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(185px,1.35fr) minmax(0,1fr); gap:clamp(10px,3vw,35px); align-items:center; }
 .load-center { text-align:center; color:var(--load-ink); }

@@ -273,11 +273,11 @@ const OnlineDuel=(()=>{
         x:slide?previous.x:unit.x,y:slide?previous.y:unit.y};
     });
     const byId=new Map(units.map(unit=>[unit.id,unit]));
-    const heroes=frame.heroes.map(hero=>({...hero,spec:HEROES[hero.index],player:hero.id===seat+1}));
-    for (const hero of heroes) {
+    const heroes=frame.heroes.map(hero=>{
       const unit=byId.get(hero.id);
-      if (unit) unit.nickname=hero.nickname;
-    }
+      if (unit) return Object.assign(unit,hero);
+      return {...hero,spec:HEROES[hero.index],player:false};
+    });
     const p=byId.get(seat+1);
     p.target=byId.get(frame.target)||null;
     p.order=frame.order?{mode:frame.order}:null;
@@ -290,6 +290,7 @@ const OnlineDuel=(()=>{
     state.minions=units.filter(unit=>unit.kind==="minion");
     state.wards=frame.wards;state.fx=frame.fx;state.bursts=frame.bursts;
     state.projectiles=frame.projectiles.map(bolt=>({...bolt,target:byId.get(bolt.target)||null}));
+    state.cover=frame.cover;
     state.damageFlash=p.damagedUntil;
     state.time=frame.time;state.wave=frame.wave;state.scores=frame.scores;state.buffs=frame.buffs;
     latest=present;

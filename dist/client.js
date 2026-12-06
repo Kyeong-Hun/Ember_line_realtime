@@ -168,7 +168,7 @@ const GameClient=(()=>{
     $("boot-progress").value=28;
     const start=performance.now();
     await Promise.race([
-      Promise.all([loadImage("assets/emberline-client.webp"),loadImage("assets/emberline-roster.webp"),loadImage("assets/emberline-guardians.webp")]),
+      loadImage("assets/emberline-client.webp"),
       wait(2600)
     ]);
     $("boot-progress").value=100;

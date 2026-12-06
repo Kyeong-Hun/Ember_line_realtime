@@ -318,6 +318,7 @@ function awardHero(target,source) {
   target.stats.deaths++;
   target.respawn = 7 + Math.min(18,target.level*.80+state.time/55);
   target.windup=null;
+  target.revealUntil=0;
   target.order = null;
   target.target = null;
   target.recall = 0;
@@ -497,6 +498,7 @@ function attack(unit,target) {
   unit.face=angleTo(unit,target);
   unit.atk=unit.kind==="hero"?unit.spec.attack*(unit.rapid>0?.70:1)/(1+unit.bonuses.tempo/100):unit.ranged?1.32:1.19;
   if (unit.kind==="hero") {
+    unit.revealUntil=state.time+1.35;
     unit.windup={target,time:unit.rapid>0?.13:.21,hit:basicDamage(unit)};
   } else applyBasic(unit,target,unit.damage);
   return true;
@@ -551,6 +553,7 @@ function cast(unit,key,aim) {
   if (key==="e" && unit.root>0 && AIMS[unit.index].e[0]==="dash") return false;
   cancelRecall(unit);
   unit.cd[key]=skillCooldown(unit,key);
+  if (key!=="w") unit.revealUntil=state.time+1.35;
   const direction=distance(unit,aim)>7?angleTo(unit,aim):unit.face;
   if (key!=="w") unit.face=direction;
   const power=scale(unit)*(1+unit.bonuses.skill/100)*(arenaBuff(unit,"basin")?1.12:1);
@@ -1102,6 +1105,11 @@ function updateCamp(unit,dt) {
   }
 }
 function inBrush(unit,brush) {return ((unit.x-brush.x)/brush.rx)**2+((unit.y-brush.y)/brush.ry)**2<1;}
+function brushAt(unit) {return BRUSHES.find(zone=>inBrush(unit,zone));}
+function brushCover(unit,time) {
+  if (!isAlive(unit) || !brushAt(unit)) return 0;
+  return unit.revealUntil>time ? 2 : 1;
+}
 function seen(unit,team=state.p.team) {
   return Boolean(unit && (unit.team===team || (state.authoritative?unit.sight?.[team]:unit.visible) ||
     unit.kind==="tower" || unit.kind==="core"));
@@ -1112,13 +1120,13 @@ function updateVision() {
     const allies=state.units.filter(unit=>unit.team===team && isAlive(unit));
     const sources=allies.concat(state.wards.filter(ward=>!state.authoritative||ward.team===team));
     for (const unit of state.units) {
-      if (unit.team===team || !isAlive(unit)) continue;
-      const brush=BRUSHES.find(zone=>inBrush(unit,zone));
-      const visible=sources.some(ally=>{
-        const ward=ally.kind==="ward";
-        const range=ward?400:ally.kind==="hero"?495:ally.kind==="minion"?275:408;
+      if (unit.team===team) continue;
+      const brush=brushAt(unit);
+      const visible=isAlive(unit) && sources.some(ally=>{
+        const range=ally.kind==="ward"?400:ally.kind==="hero"?585:ally.kind==="minion"?300:425;
         const near=distance(ally,unit);
-        return near<=range && (!brush || ward || inBrush(ally,brush) || near<143 || unit.flash>0);
+        return near<=range && (!brush || inBrush(ally,brush) || unit.revealUntil>state.time ||
+          (ally.kind==="hero" && near <= ally.r+unit.r+14));
       });
       if (state.authoritative) (unit.sight??=[false,false])[team]=visible;
       else unit.visible=visible;
@@ -1175,7 +1183,7 @@ function update(dt) {
   state.units=state.units.filter((u)=>u.kind!=="minion" || isAlive(u));
   for (const fx of state.fx) fx.ttl-=dt;
   state.fx=state.fx.filter((fx)=>fx.ttl>0);
-  if (state.time>=state.visionAt) { state.visionAt=state.time+.16; updateVision(); }
+  if (state.time>=state.visionAt) { state.visionAt=state.time+(state.authoritative?.075:.11); updateVision(); }
   if (state.authoritative) return;
   if (state.time>=4.25 && !$("arena-banner").hidden) $("arena-banner").hidden=true;
   if (state.time>7 && !$("stick-hint").hidden) $("stick-hint").hidden=true;
@@ -1428,14 +1436,15 @@ function buildTerrain() {
     g.save();
     g.translate(zone.x,zone.y);
     g.scale(1,zone.ry/zone.rx);
-    wash(0,0,zone.rx*1.10,"#112f24eb");
-    wash(0,0,zone.rx*.74,"#657f4380");
+    wash(0,0,zone.rx*1.13,"#102d24");
+    ellipse(g,0,0,zone.rx*.97,zone.rx*.97,"#294836ad");
+    wash(0,0,zone.rx*.90,"#55734c91");
     g.restore();
-    for (let blade=0;blade<57;blade++) {
-      const angle=random()*TAU, radius=Math.sqrt(random());
+    for (let i=0;i<78;i++) {
+      const angle=random()*TAU, radius=Math.sqrt(random())*.93;
       const x=zone.x+Math.cos(angle)*zone.rx*radius,y=zone.y+Math.sin(angle)*zone.ry*radius;
-      const h=5+random()*13;
-      polygon(g,[[x-3,y],[x+3,y+1],[x+random()*7-4,y-h]],blade%2?"#6c845655":"#91a16c42");
+      const size=2+random()*5;
+      ellipse(g,x,y,size,size*.46,i%3===0?"#92a5694a":"#1b3d2d9c");
     }
   }
   for (let i=0;i<1210;i++) {
@@ -1533,6 +1542,10 @@ function buildMiniTerrain() {
     g.fillStyle="#1019125f";g.fillRect(0,0,layer.width,layer.height);
   }
   const waterways=[RIVER,...(currentArena.channels||[])];
+  for (const zone of BRUSHES) {
+    const [center]=mapped([zone]);
+    ellipse(g,center.x,center.y,zone.rx*layer.width/frame.width,zone.ry*layer.height/frame.height,"#72a96dbd");
+  }
   for (const lane of (currentArena.id==="duel"?[LANES[1]]:LANES)) {
     line(g,mapped(lane),12,"#171e15");
     line(g,mapped(lane),8,"#80775d");
@@ -1636,7 +1649,8 @@ function drawHealth(unit) {
   ctx.font="750 11px system-ui";
   ctx.lineWidth=3;
   ctx.strokeStyle="#16211b";
-  const text=unit.spec.name+"  "+unit.level;
+  const name=Array.from(unitName(unit));
+  const text=(name.length>12?name.slice(0,11).join("")+"…":name.join(""))+"  "+unit.level;
   ctx.strokeText(text,pos.x,y-4);
   ctx.fillStyle=unit.player?"#fff0c2":TEAM[unit.team];
   ctx.fillText(text,pos.x,y-4);
@@ -1703,6 +1717,22 @@ function groundRing(center,radius,color,fill) {
   const width=radius*surface.zoom,height=width*Arena3D.PITCH_SIN;
   if (fill) ellipse(ctx,p.x,p.y,width,height,fill);
   ellipse(ctx,p.x,p.y,width,height,color,true,1.5);
+}
+function drawBrushEdge() {
+  const zone=isAlive(state.p)?brushAt(state.p):null;
+  if (!zone) return;
+  const pos=project(zone.x,zone.y,2),z=surface.zoom;
+  ctx.save();
+  ctx.setLineDash([3*z,5*z]);
+  ellipse(ctx,pos.x,pos.y,zone.rx*z,zone.ry*z*Arena3D.PITCH_SIN,"#bedfa0ac",true,1.4*z);
+  ctx.restore();
+}
+function drawChampionRing(unit) {
+  const z=surface.zoom, color=unit.player?"#ffe3a1":TEAM[unit.team];
+  const center=project(unit.x,unit.y,2);
+  const width=(unit.r+5)*z,height=width*Arena3D.PITCH_SIN;
+  ellipse(ctx,center.x,center.y,width,height,"#0e18236a",true,4*z);
+  ellipse(ctx,center.x,center.y,width,height,color+"d6",true,1.9*z);
 }
 function drawLaneGuide() {
   const p=state.p;
@@ -2052,10 +2082,12 @@ function draw() {
     ctx.save();ctx.globalAlpha=.33*flash*flash;ctx.fillStyle=light;ctx.fillRect(0,0,surface.width,surface.height);ctx.restore();
   }
   drawLaneGuide();
+  drawBrushEdge();
   drawTelegraphs();
   drawAim();
   for (const unit of state.units) {
     if (!isAlive(unit) || !visible(unit)) continue;
+    if (unit.kind==="hero") drawChampionRing(unit);
     if (unit.kind!=="minion" || fraction(unit)<.99) drawHealth(unit);
   }
   for (const fx of state.fx) {
@@ -2086,6 +2118,11 @@ function timeLabel(seconds) {
 }
 function updateHud() {
   const p=state.p;
+  const cover=state.network?state.cover:brushCover(p,state.time);
+  const coverBadge=$("brush-status");
+  coverBadge.hidden=!cover;
+  coverBadge.dataset.revealed=String(cover===2);
+  coverBadge.textContent=cover===2?"부시 · 공격으로 노출":"부시 안";
   for (const button of attackButtons) {
     const mode=p.order?.mode||(input.attackId!==null?input.attackMode:desktop.attackKey!==null?"free":null);
     button.classList.toggle("commanded",mode===button.dataset.attack);
